@@ -35,6 +35,7 @@
       zig
       c
       typst
+      java
 
       (nix.overrideAttrs (_: rec {
         # The Neovim wrapper links origGrammar; overriding its src has no effect.
