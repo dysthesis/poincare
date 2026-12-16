@@ -1,4 +1,4 @@
-# Native display lifecycle and root-startup fixes for pinned d039f19 Neovim.
+# Native display lifecycle and root-startup fixes for pinned c868e1a Neovim.
 final: prev: {
   neovim-unwrapped = prev.neovim-unwrapped.overrideAttrs (old: {
     patches = (old.patches or []) ++ [./neovim-display.patch ./neovim-root.patch];
