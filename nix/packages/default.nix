@@ -34,6 +34,8 @@
       go
       zig
       c
+      typst
+      java
 
       (nix.overrideAttrs (_: rec {
         # The Neovim wrapper links origGrammar; overriding its src has no effect.
@@ -42,7 +44,7 @@
           src = inputs.tree-sitter-nix;
           version = "0.5.0+rev=${inputs.tree-sitter-nix.shortRev}";
         };
-        version = origGrammar.version;
+        inherit (origGrammar) version;
       }))
 
       lua
@@ -73,8 +75,10 @@
     mini-icons
     mini-pick
     mini-extra
+    mini-ai
     mini-surround
     mini-pairs
+    mini-indentscope
     nvim-lint
     vim-dadbod
     extraPlugins.ferris-nvim

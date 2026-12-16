@@ -16,10 +16,12 @@ require("mini.test").setup({
       return {
         "tests/autopair.lua",
         "tests/formatters.lua",
+        "tests/indentscope.lua",
         "tests/folds.lua",
         "tests/lua-libraries.lua",
         -- tests/linters.lua targets a deferred built-in linter, not nvim-lint.
         "tests/statusline-diagnostic.lua",
+        "tests/surround.lua",
         "tests/tab.lua",
         "tests/treesitter.lua",
       }
