@@ -4,24 +4,27 @@
   treefmt,
   inputs,
   ...
-}:
-let
+}: let
   styluaOptions = treefmt.config.settings.formatter.stylua.options;
 
-  styluaConfig =
-    assert builtins.length styluaOptions == 2;
-    assert builtins.elemAt styluaOptions 0 == "--config-path";
+  styluaConfig = assert builtins.length styluaOptions == 2;
+  assert builtins.elemAt styluaOptions 0 == "--config-path";
     builtins.elemAt styluaOptions 1;
-in
-{
+in {
   default = pkgs.mkShellNoCC {
     MINI_TEST_RTP = pkgs.vimPlugins.mini-nvim;
     POINCARE_PACKPATH = self.packages.${pkgs.system}.poincare.packpath;
     TEST_NVIM = pkgs.neovim-unwrapped;
     TEST_BASH = pkgs.bash;
     TEST_CORE = pkgs.coreutils;
-    TEST_UTIL = if pkgs.stdenv.hostPlatform.isLinux then pkgs.util-linux else "";
-    TEST_IP = if pkgs.stdenv.hostPlatform.isLinux then pkgs.iproute2 else "";
+    TEST_UTIL =
+      if pkgs.stdenv.hostPlatform.isLinux
+      then pkgs.util-linux
+      else "";
+    TEST_IP =
+      if pkgs.stdenv.hostPlatform.isLinux
+      then pkgs.iproute2
+      else "";
     TEST_NIX = pkgs.nix;
     TEST_PYTHON = pkgs.python3;
     TEST_SELENE = pkgs.selene;
@@ -63,7 +66,7 @@ in
         nixfmt
 
         # Python tooling and Neovim's Python provider
-        (python3.withPackages (p: with p; [ rich msgpack pynvim ]))
+        (python3.withPackages (p: with p; [rich msgpack pynvim]))
         basedpyright
         black
 
@@ -76,8 +79,7 @@ in
         fish
       ])
       ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (
-        with pkgs;
-        [
+        with pkgs; [
           util-linux
           iproute2
         ]

@@ -166,12 +166,7 @@ local function apply()
   -- Keep your fold arrows.
   vim.wo[0][0].foldcolumn = "1"
 
-  vim.opt_local.fillchars:append({
-    fold = " ",
-    foldopen = "",
-    foldclose = "",
-    foldsep = " ",
-  })
+  vim.opt_local.fillchars:append("fold: ,foldopen:,foldclose:,foldsep: ")
 end
 
 function M.setup()

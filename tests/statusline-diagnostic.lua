@@ -1,3 +1,6 @@
+-- This file stubs Neovim functions (vim.system, vim.notify, ...) and
+-- restores them; the repeated assignments are deliberate.
+---@diagnostic disable: duplicate-set-field
 local MiniTest = require("mini.test")
 local test_file = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")
 local root = vim.fs.dirname(vim.fs.dirname(test_file))

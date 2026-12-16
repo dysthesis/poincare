@@ -1,3 +1,6 @@
+-- This file stubs Neovim functions (vim.system, vim.notify, ...) and
+-- restores them; the repeated assignments are deliberate.
+---@diagnostic disable: duplicate-set-field
 local T = require("mini.test").new_set()
 local git = dofile("tests/regressions/git.lua")
 
@@ -185,7 +188,9 @@ T["a write during an in-flight VC query eventually displays the new status"] = f
       "initial Git status was not clean"
     )
 
-    local calls, held, release = 0
+    local calls = 0
+    local held ---@type vim.SystemCompleted?
+    local release ---@type fun()?
     vim.system = function(args, opts, callback)
       if
         args[1] == "git"
@@ -219,7 +224,10 @@ T["a write during an in-flight VC query eventually displays the new status"] = f
       end, 20),
       "real clean Git result did not finish"
     )
-    assert(held.code == 0 and held.stdout == clean, "held result was not clean")
+    assert(
+      held and held.code == 0 and held.stdout == clean,
+      "held result was not clean"
+    )
     assert(calls == 1, "unexpected initial query count")
 
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "after" })
@@ -233,7 +241,7 @@ T["a write during an in-flight VC query eventually displays the new status"] = f
     )
     assert(calls == 1, "overlapping write started a redundant query")
 
-    release()
+    assert(release, "the first query was not held")()
     assert(
       vim.wait(3000, function()
         return calls == 2
@@ -336,7 +344,7 @@ T["cached clean status survives pending refreshes and clears on terminal failure
           rendered():find("cached-probe", 1, true),
           "pending refresh discarded the previous display"
         )
-        release()
+        assert(release, "the first refresh was not held")()
       end
       assert(vim.wait(3000, function()
         return vc.component() == ""

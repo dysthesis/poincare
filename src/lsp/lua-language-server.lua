@@ -52,7 +52,7 @@ return {
 
     local root = params.rootUri ~= vim.NIL
         and params.rootUri
-        and canonical(vim.uri_to_fname(params.rootUri))
+        and canonical(vim.uri.to_fname(params.rootUri))
       or nil
     -- Client.settings already holds this table; do not replace config.settings
     -- or send a late configuration notification that reloads the workspace.

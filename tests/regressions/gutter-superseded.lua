@@ -1,3 +1,6 @@
+-- This file stubs Neovim functions (vim.system, vim.notify, ...) and
+-- restores them; the repeated assignments are deliberate.
+---@diagnostic disable: duplicate-set-field
 local T = require("mini.test").new_set()
 local git = dofile("tests/regressions/git.lua")
 
@@ -300,7 +303,7 @@ T["missing real Git clears settled signs and a later refresh restores them"] = f
     vim.uv.fs_mkdtemp((vim.env.TMPDIR or "/tmp") .. "/poincare-spawn-XXXXXX")
   )
   local repo = dir .. "/repo"
-  local original_path = vim.env.PATH
+  local original_path = assert(vim.env.PATH, "PATH is unset")
 
   local ok, err = xpcall(function()
     vim.fn.mkdir(repo, "p")

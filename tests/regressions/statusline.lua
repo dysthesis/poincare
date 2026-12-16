@@ -1,3 +1,6 @@
+-- This file stubs Neovim functions (vim.system, vim.notify, ...) and
+-- restores them; the repeated assignments are deliberate.
+---@diagnostic disable: duplicate-set-field
 local T = require("mini.test").new_set()
 
 T["filename is inert when the active statusline is evaluated"] = function()

@@ -39,7 +39,7 @@
     # sh
     ''
       mkdir -p $out/pack/${name}/{start,opt}
-      cp -r ${../../src}/* $out/
+      cp -r ${cfgDir}/* $out/
 
 
       ${

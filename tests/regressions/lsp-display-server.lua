@@ -127,7 +127,7 @@ function S.publish(message)
       }
     or {}
   S.dispatchers.notification("textDocument/publishDiagnostics", {
-    uri = vim.uri_from_bufnr(S.buf),
+    uri = vim.uri.from_buf(S.buf),
     diagnostics = diagnostics,
   })
 end
@@ -209,4 +209,6 @@ function S.diagnostic_marks()
   return marks
 end
 
+-- The test reads server state from the child through this global.
+-- selene: allow(global_usage)
 _G.DisplayServer = S

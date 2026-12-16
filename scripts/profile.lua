@@ -1,4 +1,6 @@
 ---@diagnostic disable: undefined-global, deprecated
+-- The profiler keeps its state in a global and wraps the global `require`.
+--# selene: allow(global_usage)
 local M = {}
 local state = rawget(_G, "poincare_perf_state")
   or { events = {}, stack = {}, next_id = 1 }

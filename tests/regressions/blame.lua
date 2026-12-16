@@ -1,3 +1,6 @@
+-- This file stubs Neovim functions (vim.system, vim.notify, ...) and
+-- restores them; the repeated assignments are deliberate.
+---@diagnostic disable: duplicate-set-field
 local T = require("mini.test").new_set()
 local git = dofile("tests/regressions/git.lua")
 local ns = assert(vim.api.nvim_get_namespaces().git_blame)

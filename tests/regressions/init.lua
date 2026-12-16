@@ -37,4 +37,4 @@ require("mini.test").setup({
   },
 })
 
-MiniTest.run()
+require("mini.test").run()

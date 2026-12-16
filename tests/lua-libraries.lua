@@ -94,7 +94,7 @@ local function definition(line, word)
     local text = vim.api.nvim_buf_get_lines(0, line - 1, line, false)[1]
     local position = assert(text:find(word, 1, true)) - 1
     local response, err = client:request_sync("textDocument/definition", {
-      textDocument = { uri = vim.uri_from_bufnr(0) },
+      textDocument = { uri = vim.uri.from_buf(0) },
       position = { line = line - 1, character = position },
     }, 10000, 0)
     assert(response and not response.err, vim.inspect(err or response))
@@ -104,7 +104,7 @@ local function definition(line, word)
     if not location then return {} end
     local uri = location.targetUri or location.uri
     local range = location.targetSelectionRange or location.range
-    return { path = vim.uv.fs_realpath(vim.uri_to_fname(uri)), line = range.start.line }
+    return { path = vim.uv.fs_realpath(vim.uri.to_fname(uri)), line = range.start.line }
   ]],
     { line, word }
   )

@@ -1,3 +1,6 @@
+-- The RPC client reaches this module through a global, and mini.nvim
+-- publishes a module as a global only once its setup() has run.
+--# selene: allow(global_usage)
 -- Acquisition-only observers. User actions are dispatched by the RPC client, not
 -- by calling private plugin handlers or manufacturing autocmds.
 local M = {}
@@ -35,7 +38,7 @@ local function base_ready()
   return vim.v.vim_did_enter == 1
     and package.loaded["ui.statusline"] ~= nil
     and vim.o.statusline:find("ui.statusline", 1, true) ~= nil
-    and type(_G.MiniCompletion) == "table"
+    and type(rawget(_G, "MiniCompletion")) == "table"
     and package.loaded.pins ~= nil
     and mapping(" 1").present
     and mapping(" h").present
@@ -209,7 +212,7 @@ local function workspace_ready(clients)
         -- the optional progress UI. This request never changes the buffer.
         local accepted, request_id = client:request("textDocument/definition", {
           textDocument = {
-            uri = vim.uri_from_fname(S.cfg.root .. "/lua/lsp_main.lua"),
+            uri = vim.uri.from_fname(S.cfg.root .. "/lua/lsp_main.lua"),
           },
           position = { line = 2, character = S.cfg.lsp_use_col },
         }, function(err, result)
@@ -224,7 +227,7 @@ local function workspace_ready(clients)
               if
                 uri
                 and range
-                and vim.uri_to_fname(uri) == evidence.expected_path
+                and vim.uri.to_fname(uri) == evidence.expected_path
                 and range.start.line == evidence.expected_row
                 and range.start.character == evidence.expected_col
               then
@@ -373,14 +376,15 @@ local function completion(lsp)
       end
     end
   end
-  local configured = _G.MiniCompletion ~= nil
+  local mini_completion = rawget(_G, "MiniCompletion")
+  local configured = mini_completion ~= nil
     and package.loaded["mini.completion"] ~= nil
   if lsp then
     configured = configured
-      and MiniCompletion.config.lsp_completion.source_func == "omnifunc"
+      and mini_completion.config.lsp_completion.source_func == "omnifunc"
   end
-  evidence.configured_delay_ms = _G.MiniCompletion
-      and MiniCompletion.config.delay.completion
+  evidence.configured_delay_ms = mini_completion
+      and mini_completion.config.delay.completion
     or nil
   if lsp then
     local ready, clients = lsp_ready()
@@ -538,11 +542,13 @@ function M.check(oracle)
         flattened = flattened .. chunk[1]
       end
     end
-    local configured_text, configured_expr = vim.wo.foldtext, vim.wo.foldexpr
+    ---@type string|function 'foldtext' is an expression or a Lua function
+    local configured_text = vim.wo.foldtext
+    local configured_expr = vim.wo.foldexpr
     local text_type = type(configured_text)
     local function describe(value)
       local result = { type = type(value) }
-      if result.type == "function" then
+      if type(value) == "function" then
         local info = debug.getinfo(value, "Sn")
         result.name, result.source, result.linedefined =
           info.name, info.source, info.linedefined

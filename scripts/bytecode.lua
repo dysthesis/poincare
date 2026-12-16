@@ -1,3 +1,5 @@
+-- Run by plain LuaJIT as well as Neovim: `vim` and `arg` are read from _G.
+--# selene: allow(global_usage)
 local bit = require("bit")
 local jit = require("jit")
 local jutil = require("jit.util")
@@ -58,6 +60,7 @@ local function prototype(fn, id, parent_id, gcconst_index)
   local instructions = {}
   for pc = 1, info.bytecodes - 1 do
     local instruction, mode = jutil.funcbc(fn, pc)
+    assert(instruction and mode, "bytecode index out of range")
     local opcode_id = bit.band(instruction, 0xff)
     local word = instruction < 0 and instruction + 2 ^ 32 or instruction
     local item = {

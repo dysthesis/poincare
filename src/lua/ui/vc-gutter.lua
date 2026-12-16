@@ -77,6 +77,7 @@ local function render(buf)
   end
 
   local hunks = vim.text.diff(bufstate.base, text, { result_type = "indices" })
+  ---@cast hunks integer[][]
 
   local nlines = vim.api.nvim_buf_line_count(buf)
 

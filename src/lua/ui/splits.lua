@@ -228,8 +228,6 @@ function M.setup()
   setup_tmux()
 
   for _, direction in ipairs({ "h", "j", "k", "l" }) do
-    local direction = direction
-
     vim.keymap.set("n", "<C-" .. direction .. ">", function()
       M.move(direction)
     end)
