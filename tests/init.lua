@@ -6,6 +6,7 @@ assert(packpath and packpath ~= "", "$POINCARE_PACKPATH is not set")
 
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 vim.opt.runtimepath:prepend(root .. "/src")
+vim.opt.runtimepath:append(root .. "/src/after")
 vim.opt.packpath:prepend(packpath)
 vim.cmd.packadd("lz.n")
 vim.opt.runtimepath:append(mini_test)
@@ -16,6 +17,7 @@ require("mini.test").setup({
       return {
         "tests/autopair.lua",
         "tests/formatters.lua",
+        "tests/ftplugin.lua",
         "tests/indentscope.lua",
         "tests/folds.lua",
         "tests/lean.lua",

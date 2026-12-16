@@ -3,8 +3,8 @@ local MiniTest = require("mini.test")
 local test_file = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")
 local root = vim.fs.dirname(vim.fs.dirname(test_file))
 
-local register = dofile(root .. "/src/lua/lang/modules/formatters.lua")
-local lua_spec = dofile(root .. "/src/lua/lang/specs/lua.lua")
+local formatters = dofile(root .. "/src/lua/lang/formatters.lua")
+formatters.setup()
 local original_notify = vim.notify
 vim.notify = function() end
 
@@ -18,6 +18,12 @@ local T = MiniTest.new_set({
   },
 })
 
+local function use(bufnr, spec)
+  vim.api.nvim_buf_call(bufnr, function()
+    formatters.use(spec)
+  end)
+end
+
 local function case(filetype, lines, spec)
   local bufnr = vim.api.nvim_create_buf(true, false)
 
@@ -27,7 +33,17 @@ local function case(filetype, lines, spec)
     vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
   end
 
-  register({ filetypes = { filetype } }, spec)
+  use(bufnr, spec)
+
+  return bufnr
+end
+
+-- The filetype's real ftplugin selects the formatter.
+local function ftplugin_case(filetype, lines)
+  local bufnr = vim.api.nvim_create_buf(true, false)
+
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+  vim.bo[bufnr].filetype = filetype
 
   return bufnr
 end
@@ -124,26 +140,6 @@ T["an uninstalled formatter is skipped"] = function()
   assert_lines(bufnr, { "ABC" }, "only installed formatters run")
 end
 
-T["unavailable argv fallbacks warn with command names"] = function()
-  local notification
-  local notify = vim.notify
-
-  vim.notify = function(message)
-    notification = message
-  end
-  local ok, err = pcall(case, "missing-argv", nil, {
-    { "poincare-no-such-formatter", "--flag" },
-  })
-  vim.notify = notify
-
-  assert(ok, err)
-  assert(
-    notification
-      == "no formatter available for missing-argv (tried: poincare-no-such-formatter)",
-    "warning did not contain the formatter command name"
-  )
-end
-
 T["empty formatter output does not wipe the buffer"] = function()
   local bufnr = case("wipe", { "data" }, { "true" })
 
@@ -199,20 +195,20 @@ T["a hung formatter is killed within the timeout"] = function()
   )
 end
 
-T["re-registering replaces or clears a filetype rule"] = function()
+T["a later use replaces or clears the buffer formatter"] = function()
   local bufnr = case("disabled", { "lowercase" }, { { "tr", "a-z", "A-Z" } })
 
-  register({ filetypes = { "disabled" } }, {})
+  use(bufnr, {})
   write(bufnr, dir .. "/disabled.txt")
-  assert_lines(bufnr, { "lowercase" }, "empty registration disables formatting")
+  assert_lines(bufnr, { "lowercase" }, "an empty spec disables formatting")
 
-  register({ filetypes = { "disabled" } }, { "poincare-no-such-formatter" })
+  use(bufnr, { "poincare-no-such-formatter" })
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "still lowercase" })
   write(bufnr, dir .. "/disabled-missing.txt")
   assert_lines(
     bufnr,
     { "still lowercase" },
-    "all-missing registration disables formatting"
+    "an all-missing spec disables formatting"
   )
 end
 
@@ -232,56 +228,22 @@ T["argv is copied and filenames bypass shell interpolation"] = function()
   local bufnr = case("filename", { "safe name" }, spec)
 
   write(bufnr, path)
-  assert(vim.deep_equal(spec, original), "registration mutated argv")
+  assert(vim.deep_equal(spec, original), "use mutated argv")
   assert_lines(bufnr, { "safe name" }, "a spaced filename is passed verbatim")
 end
 
 T["map and sparse formatter configurations are rejected"] = function()
+  local bufnr = vim.api.nvim_create_buf(true, false)
   local invalid = {
-    {
-      name = "map top-level spec",
-      lang = { filetypes = { "invalid-spec-map" } },
-      spec = { formatter = "cat" },
-    },
-    {
-      name = "sparse top-level spec",
-      lang = { filetypes = { "invalid-spec-sparse" } },
-      spec = { [1] = "cat", [3] = "cat" },
-    },
-    {
-      name = "map argv",
-      lang = { filetypes = { "invalid-argv-map" } },
-      spec = { { "cat", ignored = "argument" } },
-    },
-    {
-      name = "sparse argv",
-      lang = { filetypes = { "invalid-argv-sparse" } },
-      spec = { { [1] = "cat", [3] = "argument" } },
-    },
-    {
-      name = "invalid later fallback",
-      lang = { filetypes = { "invalid-later-fallback" } },
-      spec = { "cat", { "cat", 42 } },
-    },
-    {
-      name = "map filetypes",
-      lang = { filetypes = { named = "invalid-filetype-map" } },
-      spec = "cat",
-    },
-    {
-      name = "sparse filetypes",
-      lang = {
-        filetypes = {
-          [1] = "invalid-filetype-sparse-first",
-          [3] = "invalid-filetype-sparse-third",
-        },
-      },
-      spec = "cat",
-    },
+    { name = "map top-level spec", spec = { formatter = "cat" } },
+    { name = "sparse top-level spec", spec = { [1] = "cat", [3] = "cat" } },
+    { name = "map argv", spec = { { "cat", ignored = "argument" } } },
+    { name = "sparse argv", spec = { { [1] = "cat", [3] = "argument" } } },
+    { name = "invalid later fallback", spec = { "cat", { "cat", 42 } } },
   }
 
   for _, configuration in ipairs(invalid) do
-    local ok = pcall(register, configuration.lang, configuration.spec)
+    local ok = pcall(use, bufnr, configuration.spec)
 
     assert(not ok, configuration.name .. " was accepted")
   end
@@ -296,7 +258,7 @@ T["diff hunks preserve positions and form one undo step"] = function()
   local bufnr = vim.api.nvim_get_current_buf()
 
   vim.bo[bufnr].filetype = "diff"
-  register({ filetypes = { "diff" } }, {
+  use(bufnr, {
     {
       "sed",
       "-e",
@@ -596,7 +558,7 @@ T["Lua spec configures StyLua for stdin"] = function()
     MiniTest.skip("stylua is not installed")
   end
 
-  local bufnr = case("lua", { "local x  =   1" }, lua_spec.formatters)
+  local bufnr = ftplugin_case("lua", { "local x  =   1" })
 
   write(bufnr, dir .. "/real.lua")
   assert_lines(
@@ -612,7 +574,7 @@ T["alejandra runs bare on stdin"] = function()
     MiniTest.skip("alejandra is not installed")
   end
 
-  local bufnr = case("nix", { "let", "  x=1;", "in x" }, "alejandra")
+  local bufnr = ftplugin_case("nix", { "let", "  x=1;", "in x" })
 
   write(bufnr, dir .. "/real.nix")
   assert_lines(

@@ -12,15 +12,4 @@ function M.first(spec, available)
   end
 end
 
-function M.warn(kind, lang, spec)
-  vim.notify(
-    ("no %s available for %s (tried: %s)"):format(
-      kind,
-      table.concat(lang.filetypes, ", "),
-      table.concat(spec, ", ")
-    ),
-    vim.log.levels.WARN
-  )
-end
-
 return M

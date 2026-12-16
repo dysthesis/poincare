@@ -8,14 +8,13 @@
 ---One formatter executable name, or an ordered list of fallbacks.
 ---@alias FormatterSpec string|FormatterCommand[]
 
+local M = {}
+
 local FILENAME_PLACEHOLDER = "$FILENAME"
 local DIAGNOSTIC_MAX_LENGTH = 160
 
 local TIMEOUT_MS = 1000
-local formatters_by_ft = {}
 local formats_in_progress = {}
-
-local group = vim.api.nvim_create_augroup("lang_formatters", { clear = true })
 
 local function notify_formatter_failure(command, reason)
   vim.notify(
@@ -139,7 +138,7 @@ local function capture_buffer_snapshot(bufnr)
   end
 
   local bo = vim.bo[bufnr]
-  local formatter = formatters_by_ft[bo.filetype]
+  local formatter = vim.b[bufnr].lang_formatter
 
   if not formatter then
     return
@@ -254,24 +253,28 @@ local function format_buffer(bufnr)
   apply_formatted_lines(snapshot, formatter_output_to_buffer_lines(output))
 end
 
-vim.api.nvim_create_autocmd("BufWritePre", {
-  group = group,
-  callback = function(event)
-    -- Events processed while a formatter runs can write the same buffer again.
-    if formats_in_progress[event.buf] then
-      return
-    end
+function M.setup()
+  local group = vim.api.nvim_create_augroup("lang_formatters", { clear = true })
 
-    formats_in_progress[event.buf] = true
-    -- A formatting bug must not block the save: report it and let it proceed.
-    local ok, err = pcall(format_buffer, event.buf)
-    formats_in_progress[event.buf] = nil
+  vim.api.nvim_create_autocmd("BufWritePre", {
+    group = group,
+    callback = function(event)
+      -- Events processed while a formatter runs can write the same buffer again.
+      if formats_in_progress[event.buf] then
+        return
+      end
 
-    if not ok then
-      notify_orchestration_warning("unexpected error: " .. tostring(err))
-    end
-  end,
-})
+      formats_in_progress[event.buf] = true
+      -- A formatting bug must not block the save: report it and let it proceed.
+      local ok, err = pcall(format_buffer, event.buf)
+      formats_in_progress[event.buf] = nil
+
+      if not ok then
+        notify_orchestration_warning("unexpected error: " .. tostring(err))
+      end
+    end,
+  })
+end
 
 ---@param entry FormatterCommand
 ---@return FormatterArgv
@@ -298,7 +301,6 @@ end
 
 ---@param spec FormatterSpec
 ---@return FormatterArgv? selected
----@return string[] tried
 local function compile(spec)
   if type(spec) == "string" then
     spec = { spec }
@@ -310,44 +312,23 @@ local function compile(spec)
   end
 
   local selected
-  local tried = {}
 
   for _, entry in ipairs(spec) do
     local argv = compile_entry(entry)
-    tried[#tried + 1] = argv[1]
 
     if not selected and vim.fn.executable(argv[1]) == 1 then
       selected = argv
     end
   end
 
-  return selected, tried
+  return selected
 end
 
-local fallback = require("lib.fallback")
-
----Register ordered formatter fallbacks for a language.
----@param lang { filetypes: string[] }
+---Select a formatter for the current buffer.
 ---@param spec FormatterSpec
-return function(lang, spec)
-  assert(
-    type(lang) == "table"
-      and type(lang.filetypes) == "table"
-      and vim.islist(lang.filetypes),
-    "lang.filetypes must be a list"
-  )
-
-  for _, filetype in ipairs(lang.filetypes) do
-    assert(type(filetype) == "string", "filetype must be a string")
-  end
-
-  local formatter, tried = compile(spec)
-
-  -- if not formatter and #tried > 0 then
-  --   fallback.warn("formatter", lang, tried)
-  -- end
-
-  for _, filetype in ipairs(lang.filetypes) do
-    formatters_by_ft[filetype] = formatter
-  end
+function M.use(spec)
+  vim.b.lang_formatter = compile(spec)
+  require("lib.ftplugin").undo("unlet! b:lang_formatter")
 end
+
+return M

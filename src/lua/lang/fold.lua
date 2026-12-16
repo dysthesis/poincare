@@ -1,6 +1,4 @@
-local group = vim.api.nvim_create_augroup("lang_folds", {
-  clear = true,
-})
+local M = {}
 
 local function highlighted_line(bufnr, row, text)
   if text == "" then
@@ -153,23 +151,20 @@ local function query_for(lang)
   return query
 end
 
-local enabled_filetypes = {}
+local registered_languages = {}
 
 local function apply()
-  local enabled = enabled_filetypes[vim.bo.filetype] == true
-
-  vim.wo.foldenable = enabled
-
-  if not enabled then
+  if not vim.b.lang_fold then
     return
   end
 
-  vim.wo.foldmethod = "expr"
-  vim.wo.foldexpr = vim.treesitter.foldexpr
-  vim.wo.foldtext = foldtext
+  vim.wo[0][0].foldenable = true
+  vim.wo[0][0].foldmethod = "expr"
+  vim.wo[0][0].foldexpr = vim.treesitter.foldexpr
+  vim.wo[0][0].foldtext = foldtext
 
   -- Keep your fold arrows.
-  vim.wo.foldcolumn = "1"
+  vim.wo[0][0].foldcolumn = "1"
 
   vim.opt_local.fillchars:append({
     fold = " ",
@@ -179,23 +174,34 @@ local function apply()
   })
 end
 
-vim.api.nvim_create_autocmd({ "FileType", "BufEnter", "WinEnter" }, {
-  group = group,
-  callback = apply,
-})
+function M.setup()
+  local group = vim.api.nvim_create_augroup("lang_folds", {
+    clear = true,
+  })
 
-return function(lang, enabled)
-  assert(enabled == true, "fold must be true")
+  vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
+    group = group,
+    callback = apply,
+  })
+end
 
-  for _, filetype in ipairs(lang.filetypes) do
-    enabled_filetypes[filetype] = true
+function M.enable()
+  local ft = vim.bo.filetype
+  local lang = vim.treesitter.language.get_lang(ft) or ft
 
-    local ts_lang = vim.treesitter.language.get_lang(filetype) or filetype
-
-    vim.treesitter.query.set(ts_lang, "folds", query_for(ts_lang))
+  if not registered_languages[lang] then
+    vim.treesitter.query.set(lang, "folds", query_for(lang))
+    registered_languages[lang] = true
   end
 
-  -- `FileType` may already have fired for the current buffer.
+  vim.b.lang_fold = true
   apply()
-  vim.wo.foldlevel = 0
+  local undo = require("lib.ftplugin").undo
+
+  undo("unlet! b:lang_fold")
+  undo(
+    "setlocal foldenable< foldmethod< foldexpr< foldtext< foldcolumn< fillchars<"
+  )
 end
+
+return M

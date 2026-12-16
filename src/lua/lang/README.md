@@ -1,15 +1,15 @@
 Programming language support
 ============================
 
-This module defines how support for different languages by separating mechanism
-for policy. That is,
+Files in `lua/lang/` define the mechanisms for formatting, linting and folding.
+Files in `after/ftplugin/<ft>.lua` define the policy for each filetype. They
+call the mechanisms directly and store the results in buffer variables
+(`b:lang_formatter`, `b:lang_linters` and `b:lang_fold`). Formatter fallbacks
+are checked for each buffer; the first executable command wins.
 
-- `modules/` defines the _mechanisms_ that are used to support some language;
-  for example, `modules/formatter.lua` defines how the formatter for a language
-  is executed, and
-- `specs/` defines the _policies_ for these mechanisms for different 
-  languages; for example, `specs/lua.lua` provides a table which defines,
-  among others, what _formatter_ to use for Lua.
+The policy runs in `after/ftplugin/` so that the runtime ftplugin sets
+`b:undo_ftplugin` first. The policy can then append its own cleanup, which
+Neovim runs when the buffer changes filetype.
 
 ## LSP display
 
@@ -104,8 +104,7 @@ active trees. Missing highlighters or highlight queries leave the text plain.
 
 ## Linting
 
-Language specs register nvim-lint names through `modules/linters.lua` (one name
-or a list of names). nvim-lint loads on the first buffer read or write and runs
+Register nvim-lint names with `require("lang.linters").use(...)` in an ftplugin. nvim-lint loads on the first buffer read or write and runs
 available executables on reads and writes. Missing executables are skipped
 silently, and linter launch errors do not produce notifications. Requests for
 the same buffer within one event-loop turn are coalesced, so filetype detection

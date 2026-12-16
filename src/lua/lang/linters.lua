@@ -1,7 +1,5 @@
 local M = {}
 
-local linters_by_ft = {}
-
 local function available(linter)
   local cmd = linter.cmd
 
@@ -17,8 +15,13 @@ local function run(bufnr)
     return
   end
 
+  local names = vim.b[bufnr].lang_linters
+  if not names then
+    return
+  end
+
   vim.api.nvim_buf_call(bufnr, function()
-    require("lint").try_lint(nil, {
+    require("lint").try_lint(names, {
       filter = available,
       ignore_errors = true,
     })
@@ -42,25 +45,7 @@ local function request(bufnr)
   end)
 end
 
-require("lz.n").load({
-  "nvim-lint",
-
-  event = {
-    "BufReadPost",
-    "BufWritePost",
-  },
-  after = function()
-    require("lang.modules.linters").setup()
-  end,
-})
-
-function M.setup()
-  local lint = require("lint")
-
-  for ft, linters in pairs(linters_by_ft) do
-    lint.linters_by_ft[ft] = linters
-  end
-
+local function setup_autocmds()
   local group = vim.api.nvim_create_augroup("lang_linters", {
     clear = true,
   })
@@ -87,22 +72,42 @@ function M.setup()
   end
 end
 
-function M.register(lang, spec)
+local registered = false
+
+function M.setup()
+  if registered then
+    return
+  end
+
+  require("lz.n").load({
+    "nvim-lint",
+
+    event = {
+      "BufReadPost",
+      "BufWritePost",
+    },
+    after = setup_autocmds,
+  })
+  registered = true
+end
+
+---@param spec string|string[]
+function M.use(spec)
   if type(spec) == "string" then
     spec = { spec }
+  else
+    assert(
+      type(spec) == "table" and vim.islist(spec),
+      "linters must be a string or list"
+    )
   end
 
   for _, name in ipairs(spec) do
     assert(type(name) == "string", "linter must be a name")
   end
 
-  for _, ft in ipairs(lang.filetypes) do
-    linters_by_ft[ft] = spec
-  end
+  vim.b.lang_linters = spec
+  require("lib.ftplugin").undo("unlet! b:lang_linters")
 end
 
-return setmetatable(M, {
-  __call = function(_, ...)
-    return M.register(...)
-  end,
-})
+return M

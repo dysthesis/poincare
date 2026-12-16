@@ -1,0 +1,12 @@
+require("lang.formatters").use({
+  {
+    "stylua",
+    "--search-parent-directories",
+    "--respect-ignores",
+    "--stdin-filepath",
+    "$FILENAME",
+    "-",
+  },
+})
+require("lang.linters").use("selene")
+require("lang.fold").enable()

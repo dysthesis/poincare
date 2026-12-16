@@ -1,6 +1,6 @@
 -- This module handles global LSP configurations, i.e. configs that apply to
 -- any and all servers and languages. For language-specific behaviour, see
--- `lua/lang/*`.
+-- the server list in `lua/lang/init.lua` and the policies in `after/ftplugin/`.
 
 local autocmd = vim.api.nvim_create_autocmd
 autocmd("LspAttach", {

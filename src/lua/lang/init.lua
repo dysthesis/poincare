@@ -1,22 +1,24 @@
 local M = {}
 
-local function discover(pattern, prefix)
-  local result = {}
+local function available(name)
+  local config = vim.lsp.config[name]
 
-  for _, path in ipairs(vim.api.nvim_get_runtime_file(pattern, true)) do
-    local name = vim.fs.basename(path):gsub("%.lua$", "")
-
-    if result[name] == nil then
-      result[name] = require(prefix .. "." .. name)
-    end
+  if not config then
+    return false
   end
 
-  return result
+  local cmd = config.cmd
+
+  if type(cmd) == "function" then
+    return true
+  end
+
+  if type(cmd) ~= "table" or type(cmd[1]) ~= "string" then
+    return false
+  end
+
+  return vim.fn.executable(cmd[1]) == 1
 end
-
-M.modules = discover("lua/lang/modules/*.lua", "lang.modules")
-
-M.specs = discover("lua/lang/specs/*.lua", "lang.specs")
 
 function M.setup()
   local diagnostic_text = {
@@ -39,15 +41,24 @@ function M.setup()
     end
   end)
 
-  for name, lang in pairs(M.specs) do
-    lang.filetypes = lang.filetypes or { name }
+  require("lang.formatters").setup()
+  require("lang.linters").setup()
+  require("lang.fold").setup()
+  require("lz.n").load(require("lang.plugins"))
 
-    for field, value in pairs(lang) do
-      local module = M.modules[field]
-
-      if module ~= nil then
-        module(lang, value)
-      end
+  local fallback = require("lib.fallback")
+  for _, spec in ipairs({
+    "lua-language-server",
+    "rust_analyzer",
+    "vale_ls",
+    { "nil", "nixd" },
+    "fish_lsp",
+    "sqls",
+    "tinymist",
+  }) do
+    local name = fallback.first(spec, available)
+    if name then
+      vim.lsp.enable(name)
     end
   end
 end

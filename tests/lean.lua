@@ -11,7 +11,7 @@ local T = MiniTest.new_set({
       child.lua("vim.opt.runtimepath:prepend(...)", { root .. "/src" })
       child.lua([[vim.opt.packpath:prepend(assert(vim.env.POINCARE_PACKPATH))]])
       child.cmd("packadd lz.n")
-      child.lua("require('lang.specs.lean').setup()")
+      child.lua("require('lz.n').load(require('lang.plugins'))")
     end,
     post_once = child.stop,
   },

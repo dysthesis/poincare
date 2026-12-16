@@ -96,7 +96,7 @@ p95; no tail-performance claim is made.
 - Language specs select available tools at startup. Formatting synchronously
   completes before the disk write; linting runs after reads/writes/filetype events.
   Parser/highlight/fold lifecycle is native Neovim. Python has no folding spec.
-- `src/lua/lang/modules/fold.lua` already queries each header row once per active
+- `src/lua/lang/fold.lua` already queries each header row once per active
   tree and resolves capture intervals. It does not parse or cache the buffer.
   Per-byte highlighting or a full-buffer foldtext parse is not the current cause.
 - Lua `gd` calls native definition directly. Ordinary projects already get an

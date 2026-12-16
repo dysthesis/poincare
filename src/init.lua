@@ -1,3 +1,11 @@
+-- Neovim adds `after/` only for the standard config directory. This config is
+-- also loaded with `-u` (Nix wrapper, tests), so add its own `after/` for
+-- `after/ftplugin/*`.
+local init_path = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")
+vim.opt.runtimepath:append(
+  vim.fs.normalize(vim.fs.joinpath(vim.fs.dirname(init_path), "after"))
+)
+
 local o, g = vim.o, vim.g
 vim.schedule(function() end)
 

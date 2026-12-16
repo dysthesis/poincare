@@ -14,7 +14,12 @@ local T = MiniTest.new_set({
         vim.opt.packpath:prepend(assert(vim.env.POINCARE_PACKPATH))
         vim.cmd.packadd("nvim-treesitter-grammar-lua")
         vim.cmd.packadd("nvim-treesitter-grammar-rust")
-        require("lang.modules.fold")({ filetypes = { "lua", "rust" } }, true)
+        local fold = require("lang.fold")
+        fold.setup()
+        vim.api.nvim_create_autocmd("FileType", {
+          pattern = { "lua", "rust" },
+          callback = fold.enable,
+        })
         vim.treesitter.query.add_directive(
           "fold-priority!",
           function(_, _, _, predicate, metadata)
