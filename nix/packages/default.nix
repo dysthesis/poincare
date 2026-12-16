@@ -82,6 +82,7 @@
     nvim-lint
     vim-dadbod
     extraPlugins.ferris-nvim
+    extraPlugins.lean-nvim
   ];
 in
   rec {

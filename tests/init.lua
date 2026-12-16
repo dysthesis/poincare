@@ -18,6 +18,7 @@ require("mini.test").setup({
         "tests/formatters.lua",
         "tests/indentscope.lua",
         "tests/folds.lua",
+        "tests/lean.lua",
         "tests/lua-libraries.lua",
         -- tests/linters.lua targets a deferred built-in linter, not nvim-lint.
         "tests/statusline-diagnostic.lua",

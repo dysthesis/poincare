@@ -16,6 +16,19 @@
       "url": "https://api.github.com/repos/vxpm/ferris.nvim/tarball/refs/tags/0.5.0",
       "hash": "sha256-6wQi4yurKTSPxYDxKnQJlVMLI41RB9Kj8htlRNeiF0I="
     },
+    "lean.nvim": {
+      "type": "Git",
+      "repository": {
+        "type": "GitHub",
+        "owner": "Julian",
+        "repo": "lean.nvim"
+      },
+      "branch": "main",
+      "submodules": false,
+      "revision": "22a6cf97b18b10c04cff1d1f48c777c12f26cd98",
+      "url": "https://github.com/Julian/lean.nvim/archive/22a6cf97b18b10c04cff1d1f48c777c12f26cd98.tar.gz",
+      "hash": "sha256-Fi4xqSaKqJiB3uwXEgqjuzEEIXWgVeBcTDLZxItE5us="
+    },
     "minimal.nvim": {
       "type": "Git",
       "repository": {
