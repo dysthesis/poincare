@@ -40,14 +40,6 @@ local function process_failure(reason, detail)
   return line and ("%s: %s"):format(reason, line) or reason
 end
 
-local function validate_output(text)
-  if text:find("\0", 1, true) then
-    return nil, "returned a NUL byte"
-  end
-
-  return text
-end
-
 local function expand_formatter_command(argv, filename)
   local cmd = {}
 
@@ -56,67 +48,6 @@ local function expand_formatter_command(argv, filename)
   end
 
   return cmd
-end
-
-local function await_process(cmd, opts)
-  return vim.async.pawait(function(done)
-    local callback_received = false
-    local close_callbacks = {}
-    local closing = false
-    local settled = false
-    local process
-    local handle = {}
-
-    local function finish_close()
-      if not settled then
-        return
-      end
-
-      local callbacks = close_callbacks
-      close_callbacks = {}
-
-      for _, callback in ipairs(callbacks) do
-        callback()
-      end
-    end
-
-    process = vim.system(cmd, opts, function(result)
-      callback_received = true
-      vim.schedule(function()
-        settled = true
-        done(result)
-        finish_close()
-      end)
-    end)
-
-    function handle:is_closing()
-      return closing
-    end
-
-    function handle:close(callback)
-      if callback then
-        close_callbacks[#close_callbacks + 1] = callback
-      end
-
-      if not closing then
-        closing = true
-
-        if not callback_received then
-          pcall(process.kill, process, 9)
-        end
-      end
-
-      finish_close()
-    end
-
-    return handle
-  end)
-end
-
-local function is_timeout_error(err)
-  return err == "timeout"
-    or (type(err) == "string" and err:match("^timeout\nstack traceback:"))
-      ~= nil
 end
 
 local function interpret_process_result(result)
@@ -132,18 +63,40 @@ local function interpret_process_result(result)
     return nil, process_failure(("exit %d"):format(result.code), result.stderr)
   end
 
-  return validate_output(result.stdout or "")
+  local output = result.stdout or ""
+
+  if output:find("\0", 1, true) then
+    return nil, "returned a NUL byte"
+  end
+
+  return output
 end
 
-local function run_formatter(snapshot, argv, text)
-  local cmd = expand_formatter_command(argv, snapshot.filename)
-  local started, result = await_process(cmd, {
+---Run the formatter and block the save until it exits or times out.
+---`vim.wait` keeps processing events meanwhile, so callers must re-check the
+---buffer afterwards. `SystemObj:wait()` is not used: it processes only fast
+---events and allows a hung formatter 2s after SIGTERM before SIGKILL.
+local function run_formatter(snapshot)
+  local cmd = expand_formatter_command(snapshot.formatter, snapshot.filename)
+  local result
+  local started, process = pcall(vim.system, cmd, {
     cwd = snapshot.cwd,
-    stdin = text,
-  })
+    stdin = snapshot.formatter_input,
+  }, function(completed)
+    result = completed
+  end)
 
   if not started then
-    return nil, process_failure("could not start", result)
+    return nil, process_failure("could not start", process)
+  end
+
+  local exited, status = vim.wait(TIMEOUT_MS, function()
+    return result ~= nil
+  end)
+
+  if not exited then
+    process:kill(9)
+    return nil, status == -2 and "interrupted" or "timed out"
   end
 
   return interpret_process_result(result)
@@ -227,22 +180,6 @@ local function would_erase_non_whitespace(input, output)
   return output:match("^%s*$") ~= nil and input:match("^%s*$") == nil
 end
 
-local function format_snapshot(snapshot, state)
-  state.active_formatter = snapshot.formatter[1]
-  local output, reason =
-    run_formatter(snapshot, snapshot.formatter, snapshot.formatter_input)
-
-  if not output then
-    return nil, reason
-  end
-
-  if would_erase_non_whitespace(snapshot.formatter_input, output) then
-    return nil, "returned only whitespace for non-whitespace input"
-  end
-
-  return output
-end
-
 local function apply_formatted_lines(snapshot, new_lines)
   if vim.deep_equal(snapshot.lines, new_lines) then
     return
@@ -287,20 +224,23 @@ local function apply_formatted_lines(snapshot, new_lines)
   end)
 end
 
-local function format_buffer(bufnr, state)
+local function format_buffer(bufnr)
   local snapshot = capture_buffer_snapshot(bufnr)
 
   if not snapshot then
     return
   end
 
-  local formatter = vim.async.run(format_snapshot, snapshot, state)
-  local formatted_text, failure_reason =
-    vim.async.timeout(TIMEOUT_MS, formatter)
-  vim.async.await(vim.schedule)
+  local output, reason = run_formatter(snapshot)
 
-  if not formatted_text then
-    notify_formatter_failure(snapshot.formatter[1], failure_reason)
+  if
+    output and would_erase_non_whitespace(snapshot.formatter_input, output)
+  then
+    output, reason = nil, "returned only whitespace for non-whitespace input"
+  end
+
+  if not output then
+    notify_formatter_failure(snapshot.formatter[1], reason)
     return
   end
 
@@ -311,40 +251,24 @@ local function format_buffer(bufnr, state)
     return
   end
 
-  local formatted_lines = formatter_output_to_buffer_lines(formatted_text)
-  apply_formatted_lines(snapshot, formatted_lines)
+  apply_formatted_lines(snapshot, formatter_output_to_buffer_lines(output))
 end
 
 vim.api.nvim_create_autocmd("BufWritePre", {
   group = group,
   callback = function(event)
+    -- Events processed while a formatter runs can write the same buffer again.
     if formats_in_progress[event.buf] then
       return
     end
 
     formats_in_progress[event.buf] = true
-    local state = {}
-    local started, task = pcall(vim.async.run, format_buffer, event.buf, state)
-    local ok, err
-
-    if started then
-      ok, err = task:pwait()
-
-      if not task:completed() then
-        task:close()
-        task:pwait()
-      end
-    else
-      ok, err = false, task
-    end
+    -- A formatting bug must not block the save: report it and let it proceed.
+    local ok, err = pcall(format_buffer, event.buf)
     formats_in_progress[event.buf] = nil
 
     if not ok then
-      if is_timeout_error(err) then
-        notify_formatter_failure(state.active_formatter, "timed out")
-      else
-        notify_orchestration_warning("unexpected error: " .. tostring(err))
-      end
+      notify_orchestration_warning("unexpected error: " .. tostring(err))
     end
   end,
 })
