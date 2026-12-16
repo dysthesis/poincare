@@ -75,8 +75,10 @@
     mini-icons
     mini-pick
     mini-extra
+    mini-ai
     mini-surround
     mini-pairs
+    mini-indentscope
     nvim-lint
     vim-dadbod
     extraPlugins.ferris-nvim

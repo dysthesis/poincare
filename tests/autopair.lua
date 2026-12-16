@@ -53,4 +53,26 @@ T["command-line-first loading keeps apostrophes literal"] = function()
   child.type_keys("<Esc>")
 end
 
+T["openers and quotes stay single where a pair would be wrong"] = function()
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { "foo" })
+  child.type_keys("i", "(", "[", "{", '"', "<Esc>")
+  eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { '([{"foo' })
+  child.type_keys("o", 'x"', "<Esc>", "o", "```", "<Esc>")
+  eq(child.api.nvim_buf_get_lines(0, 1, -1, false), { 'x"', "```" })
+end
+
+T["macros replay as typed"] = function()
+  child.fn.setreg(
+    "q",
+    child.api.nvim_replace_termcodes('ox"<Esc>', true, true, true)
+  )
+  child.type_keys("i", "<Esc>", "@q")
+  eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { "", 'x"' })
+end
+
+T["openers still pair before closers and separators"] = function()
+  child.type_keys("i", "f(", "[", "<Right><Right>", ";", "<Left>", "{")
+  eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { "f([]){};" })
+end
+
 return T
