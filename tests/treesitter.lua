@@ -47,4 +47,35 @@ T["Nix pipe chains parse and highlight as whole operators"] = function()
   )
 end
 
+for _, case in ipairs({
+  { "go.mod", "gomod", "module example.com/demo" },
+  { "go.work", "gowork", "use ./module" },
+  {
+    "go.sum",
+    "gosum",
+    "example.com/lib v1.0.0 h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  },
+}) do
+  local name, lang, line = unpack(case)
+  T[name .. " parses and highlights with its packaged grammar"] = function()
+    child.cmd("packadd nvim-treesitter-grammar-" .. lang)
+    child.cmd("packadd vimplugin-nvim-treesitter-queries-" .. lang)
+    local path = child.fn.tempname() .. "/" .. name
+    child.fn.mkdir(vim.fs.dirname(path), "p")
+    child.fn.writefile({ line }, path)
+    child.cmd("edit " .. child.fn.fnameescape(path))
+    eq(child.bo.filetype, lang)
+    eq(
+      child.lua([[
+        local lang = vim.bo.filetype
+        vim.treesitter.start(0, lang)
+        local root = vim.treesitter.get_parser(0, lang):parse()[1]:root()
+        local query = assert(vim.treesitter.query.get(lang, "highlights"))
+        return { root:has_error(), query:iter_captures(root, 0)() ~= nil }
+      ]]),
+      { false, true }
+    )
+  end
+end
+
 return T

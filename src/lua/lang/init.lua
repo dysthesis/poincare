@@ -50,6 +50,7 @@ function M.setup()
   for _, spec in ipairs({
     "lua-language-server",
     "rust_analyzer",
+    "gopls",
     "vale_ls",
     { "nil", "nixd" },
     "fish_lsp",

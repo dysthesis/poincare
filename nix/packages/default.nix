@@ -32,6 +32,9 @@
       comment
       rust
       go
+      gomod
+      gowork
+      gosum
       zig
       c
       typst

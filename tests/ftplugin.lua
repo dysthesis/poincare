@@ -72,6 +72,75 @@ T["a Lua buffer gets its formatter, linters and folds"] = function()
   end
 end
 
+T["Go uses gofmt and folds only function and method bodies"] = function()
+  child.cmd("packadd nvim-treesitter-grammar-go")
+  child.lua([[
+    vim.fn.executable = function(command)
+      return command == "gofmt" and 1 or 0
+    end
+  ]])
+  edit("main.go")
+  eq(state(), {
+    formatter = { "gofmt" },
+    fold = true,
+    foldmethod = "expr",
+    foldcolumn = "1",
+  })
+  eq(child.bo.expandtab, false)
+
+  child.api.nvim_buf_set_lines(0, 0, -1, false, {
+    "package main",
+    "type counter struct {",
+    "\tn int",
+    "}",
+    "",
+    "func newCounter() counter {",
+    "\treturn counter{}",
+    "}",
+    "",
+    "func (c counter) value() int {",
+    "\treturn c.n",
+    "}",
+  })
+  child.lua("vim.treesitter.get_parser(0):parse()")
+  child.cmd("normal! zxzM")
+  eq(child.fn.foldclosed(2), -1)
+  eq(child.fn.foldclosedend(6), 8)
+  eq(child.fn.foldclosedend(10), 12)
+
+  child.cmd("set filetype=text")
+  eq(state(), { foldmethod = "manual", foldcolumn = "0" })
+end
+
+T["gopls is enabled only when available, preferring go.work to go.mod"] = function()
+  child.lua([[
+    vim.fn.executable = function() return 0 end
+    require("lang").setup()
+  ]])
+  eq(child.lua_get("vim.lsp.is_enabled('gopls')"), false)
+
+  child.lua([[
+    vim.fn.executable = function(command)
+      return command == "gopls" and 1 or 0
+    end
+    require("lang").setup()
+  ]])
+  eq(child.lua_get("vim.lsp.is_enabled('gopls')"), true)
+
+  local workspace = child.fn.tempname()
+  local module = workspace .. "/module"
+  child.fn.mkdir(module, "p")
+  child.fn.writefile({ "use ./module" }, workspace .. "/go.work")
+  child.fn.writefile({ "module example.com/test" }, module .. "/go.mod")
+  eq(
+    child.lua(
+      "return vim.fs.root(..., vim.lsp.config.gopls.root_markers)",
+      { module .. "/main.go" }
+    ),
+    workspace
+  )
+end
+
 T["changing the filetype undoes the buffer configuration"] = function()
   edit("a.lua")
   child.cmd("set filetype=text")
