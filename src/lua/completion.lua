@@ -56,7 +56,28 @@ local function process_items(items, base)
   -- Native fuzzy scores still win as the user types. Supply the initial
   -- order and break ties without freezing the menu with 'nosort'.
   local deprecated_tag = vim.lsp.protocol.CompletionTag.Deprecated
+  -- Plain matches already have index order. Repeated item tables need
+  -- ranking because they share the index of their last occurrence.
   local ranks = {}
+  local plain = true
+  for _, item in ipairs(matches) do
+    if
+      item.sortText ~= nil
+      or item.deprecated
+      or item.tags
+      or item.preselect
+      or recent[item.client_id]
+      or ranks[item]
+    then
+      plain = false
+      break
+    end
+    ranks[item] = true
+  end
+  if plain then
+    return matches
+  end
+
   local single_client, has_sort = true, false
   for i, item in ipairs(matches) do
     single_client = single_client and item.client_id == matches[1].client_id
