@@ -37,8 +37,45 @@ local function remember_choice()
   vim.b.completion_history = history
 end
 
+local function fuzzy_options(items, base)
+  if
+    base == ""
+    or not vim.o.completeopt:find("fuzzy")
+    or not vim.islist(items)
+  then
+    return nil
+  end
+
+  -- mini.completion matches filterText or label per item. Only replace its
+  -- text callback when a single native matchfuzzy key does the same work.
+  local key
+  for _, item in ipairs(items) do
+    if type(item) ~= "table" then
+      return nil
+    end
+    local field = rawget(item, "filterText") and "filterText" or "label"
+    local text = rawget(item, field)
+    if (key and key ~= field) or type(text) ~= "string" or text:find("%z") then
+      return nil
+    end
+    key = field
+  end
+  if not key then
+    return nil
+  end
+  return {
+    filtersort = function(candidates, query)
+      return vim.fn.matchfuzzy(candidates, query, { key = key })
+    end,
+  }
+end
+
 local function process_items(items, base)
-  local matches = require("mini.completion").default_process_items(items, base)
+  local matches = require("mini.completion").default_process_items(
+    items,
+    base,
+    fuzzy_options(items, base)
+  )
   if #matches < 2 then
     return matches
   end
