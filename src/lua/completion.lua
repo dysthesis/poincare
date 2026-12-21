@@ -37,6 +37,30 @@ local function remember_choice()
   vim.b.completion_history = history
 end
 
+local function fuzzy_matches(items, base, key)
+  -- Avoid the extra lookup table and Vimscript call on small menus.
+  if #items < 256 or type(base) ~= "string" or base:find("%z") then
+    return vim.fn.matchfuzzy(items, base, { key = key })
+  end
+
+  local words, by_word = {}, {}
+  for i, item in ipairs(items) do
+    local word = rawget(item, key)
+    if by_word[word] then
+      return vim.fn.matchfuzzy(items, base, { key = key })
+    end
+    words[i], by_word[word] = word, item
+  end
+
+  local matches = vim.fn.matchfuzzy(words, base)
+  for i, word in ipairs(matches) do
+    matches[i] = by_word[word]
+  end
+  -- Keep the Vimscript round trip for independent payloads before
+  -- mini.completion adds highlighting, but only for surviving items.
+  return vim.fn.copy(matches)
+end
+
 local function fuzzy_options(items, base)
   if
     base == ""
@@ -65,7 +89,7 @@ local function fuzzy_options(items, base)
   end
   return {
     filtersort = function(candidates, query)
-      return vim.fn.matchfuzzy(candidates, query, { key = key })
+      return fuzzy_matches(candidates, query, key)
     end,
   }
 end

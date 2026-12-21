@@ -132,4 +132,21 @@ T["deprecation preserves order within each group"] = function()
   eq(labels, { "y", "b", "z", "a" })
 end
 
+T["large fuzzy lists retain independent payloads and duplicate words"] = function()
+  local result = child.lua([[
+    local process = MiniCompletion.config.lsp_completion.process_items
+    local items = {}
+    for i = 1, 1024 do
+      items[i] = { label = 'item' .. i, filterText = 'word' .. i, data = { i } }
+    end
+    items[1].filterText = 'αβ'
+    local matches = process(items, 'α')
+    matches[1].data[1] = -1
+    items[2].filterText = 'αβ'
+    local both = process(items, 'α')
+    return { #matches, matches[1].label, items[1].data[1], both[1].data[1], both[2].data[1] }
+  ]])
+  eq(result, { 1, "item1", 1, 1, 2 })
+end
+
 return T
