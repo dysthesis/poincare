@@ -118,4 +118,18 @@ T["different clients do not share a sort scale"] = function()
   eq(labels, { "first", "second" })
 end
 
+T["deprecation preserves order within each group"] = function()
+  local labels = child.lua([[
+    local process = MiniCompletion.config.lsp_completion.process_items
+    local items = process({
+      { label = "z", tags = { 1 } },
+      { label = "y" },
+      { label = "a", deprecated = true },
+      { label = "b" },
+    }, "")
+    return vim.tbl_map(function(item) return item.label end, items)
+  ]])
+  eq(labels, { "y", "b", "z", "a" })
+end
+
 return T
