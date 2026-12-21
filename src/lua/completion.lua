@@ -37,6 +37,65 @@ local function remember_choice()
   vim.b.completion_history = history
 end
 
+local function plain_scalar(value)
+  local kind = type(value)
+  if kind == "string" then
+    return not value:find("\0", 1, true)
+  end
+  if kind == "number" then
+    return value >= -2147483648
+      and value <= 2147483647
+      and value == math.floor(value)
+      and (value ~= 0 or 1 / value > 0)
+  end
+  return kind == "boolean"
+end
+
+-- Bypass Vimscript conversion only for plain objects with scalar fields or
+-- unshared lists of scalars. Unique filter words already rule out shared items.
+local function copy_matches(matches)
+  local copies, seen = {}, {}
+  for i, item in ipairs(matches) do
+    if getmetatable(item) ~= nil then
+      return nil
+    end
+    local copy = {}
+    for field, value in pairs(item) do
+      if
+        type(field) ~= "string"
+        or field == ""
+        or field:find("\0", 1, true)
+      then
+        return nil
+      end
+      if type(value) == "table" then
+        if
+          getmetatable(value) ~= nil
+          or seen[value]
+          or not vim.islist(value)
+        then
+          return nil
+        end
+        seen[value] = true
+        local list = {}
+        for j, element in ipairs(value) do
+          if not plain_scalar(element) then
+            return nil
+          end
+          list[j] = element
+        end
+        copy[field] = list
+      elseif plain_scalar(value) then
+        copy[field] = value
+      else
+        return nil
+      end
+    end
+    copies[i] = copy
+  end
+  return copies
+end
+
 local function fuzzy_matches(items, base, key)
   -- Avoid the extra lookup table and Vimscript call on small menus.
   if #items < 256 or type(base) ~= "string" or base:find("%z") then
@@ -56,9 +115,8 @@ local function fuzzy_matches(items, base, key)
   for i, word in ipairs(matches) do
     matches[i] = by_word[word]
   end
-  -- Keep the Vimscript round trip for independent payloads before
-  -- mini.completion adds highlighting, but only for surviving items.
-  return vim.fn.copy(matches)
+  -- mini.completion adds highlighting, so survivors need independent payloads.
+  return copy_matches(matches) or vim.fn.copy(matches)
 end
 
 local function fuzzy_options(items, base)

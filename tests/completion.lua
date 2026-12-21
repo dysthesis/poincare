@@ -149,4 +149,20 @@ T["large fuzzy lists retain independent payloads and duplicate words"] = functio
   eq(result, { 1, "item1", 1, 1, 2 })
 end
 
+T["nested completion payloads stay independent on fallback"] = function()
+  local result = child.lua([[
+    local process = MiniCompletion.config.lsp_completion.process_items
+    local items = {}
+    for i = 1, 1024 do
+      items[i] = { label = 'term' .. i, data = { i, false } }
+    end
+    items[1].data = { nested = { id = 42 } }
+    local matches = process(items, 'term')
+    matches[1].data.nested.id = 0
+    matches[2].data[1] = 0
+    return { items[1].data.nested.id, items[2].data[1], matches[2].data[2] }
+  ]])
+  eq(result, { 42, 2, false })
+end
+
 return T
