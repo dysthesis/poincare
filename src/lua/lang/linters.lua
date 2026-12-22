@@ -12,24 +12,6 @@ local function available(linter)
   return type(cmd) == "string" and vim.fn.executable(cmd) == 1
 end
 
-local function run(bufnr)
-  if not vim.api.nvim_buf_is_valid(bufnr) then
-    return
-  end
-
-  local names = vim.b[bufnr].lang_linters
-  if not names then
-    return
-  end
-
-  vim.api.nvim_buf_call(bufnr, function()
-    require("lint").try_lint(names, {
-      filter = available,
-      ignore_errors = true,
-    })
-  end)
-end
-
 -- FileType and lazy-load read replay can describe the same buffer activation.
 local pending = {}
 
@@ -41,37 +23,20 @@ local function request(bufnr)
   pending[bufnr] = true
   vim.schedule(function()
     pending[bufnr] = nil
-    if vim.api.nvim_buf_is_loaded(bufnr) then
-      run(bufnr)
+    -- The linters selected when the run starts, not when it was requested.
+    local names = vim.api.nvim_buf_is_loaded(bufnr)
+      and vim.b[bufnr].lang_linters
+    if not names then
+      return
     end
+
+    vim.api.nvim_buf_call(bufnr, function()
+      require("lint").try_lint(names, {
+        filter = available,
+        ignore_errors = true,
+      })
+    end)
   end)
-end
-
-local function setup_autocmds()
-  local group = vim.api.nvim_create_augroup("lang_linters", {
-    clear = true,
-  })
-
-  vim.api.nvim_create_autocmd({
-    "BufReadPost",
-    "BufWritePost",
-    "FileType",
-  }, {
-    group = group,
-
-    callback = function(event)
-      if vim.bo[event.buf].filetype ~= "" then
-        request(event.buf)
-      end
-    end,
-  })
-
-  -- The lazy-load event may already be in progress. If filetype detection
-  -- has not run yet, the FileType autocmd above handles this first buffer.
-  local current = vim.api.nvim_get_current_buf()
-  if vim.bo[current].filetype ~= "" then
-    request(current)
-  end
 end
 
 local registered = false
@@ -88,7 +53,30 @@ function M.setup()
       "BufReadPost",
       "BufWritePost",
     },
-    after = setup_autocmds,
+    after = function()
+      vim.api.nvim_create_autocmd({
+        "BufReadPost",
+        "BufWritePost",
+        "FileType",
+      }, {
+        group = vim.api.nvim_create_augroup("lang_linters", {
+          clear = true,
+        }),
+
+        callback = function(event)
+          if vim.bo[event.buf].filetype ~= "" then
+            request(event.buf)
+          end
+        end,
+      })
+
+      -- The lazy-load event may already be in progress. If filetype detection
+      -- has not run yet, the FileType autocmd above handles this first buffer.
+      local current = vim.api.nvim_get_current_buf()
+      if vim.bo[current].filetype ~= "" then
+        request(current)
+      end
+    end,
   })
   registered = true
 end
