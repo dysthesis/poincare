@@ -2,10 +2,6 @@ local M = {}
 
 local state_dir = vim.fs.joinpath(vim.fn.stdpath("state"), "pins")
 
-local function within(root, path)
-  return root == "/" or path == root or vim.startswith(path, root .. "/")
-end
-
 local function save(file, pinned)
   vim.fn.mkdir(state_dir, "p")
   vim.fn.writefile({ vim.json.encode(pinned) }, file)
@@ -36,7 +32,7 @@ local function current()
         and entry:sub(1, 1) == "/"
         and vim.fs.normalize(entry)
       or nil
-    if normalized and within(root, normalized) then
+    if normalized and vim.fs.relpath(root, normalized) then
       pinned[#pinned + 1] = normalized
       changed = changed or normalized ~= entry
     else
@@ -58,7 +54,7 @@ function M.toggle()
   path = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
 
   local root, file, pinned = current()
-  if not within(root, path) then
+  if not vim.fs.relpath(root, path) then
     return
   end
 
