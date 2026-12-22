@@ -9,7 +9,7 @@ return {
   },
   {
     "vim-dadbod",
-    commands = "DB",
+    cmd = "DB",
   },
   -- lean.nvim (pinned to main, which has no `setup()`) reads `vim.g.lean_config`
   -- and enables its own `leanls` server, so the LSP list has no Lean entry.
