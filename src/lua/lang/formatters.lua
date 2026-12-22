@@ -13,10 +13,7 @@ local function warn(message)
 end
 
 local function buffer_is_eligible(bufnr)
-  if
-    not vim.api.nvim_buf_is_valid(bufnr)
-    or not vim.api.nvim_buf_is_loaded(bufnr)
-  then
+  if not vim.api.nvim_buf_is_loaded(bufnr) then
     return false
   end
 
@@ -56,10 +53,10 @@ local function run(argv, cwd, input)
       detail = result.stderr
     elseif result.code ~= 0 then
       reason, detail = ("exit %d"):format(result.code), result.stderr
-    elseif (result.stdout or ""):find("\0", 1, true) then
+    elseif result.stdout:find("\0", 1, true) then
       return nil, "returned a NUL byte"
     else
-      return result.stdout or ""
+      return result.stdout
     end
   end
 
@@ -85,7 +82,6 @@ local function format_buffer(bufnr)
   local cwd = name == "" and vim.fn.getcwd() or vim.fs.dirname(name)
   local filename = name ~= "" and name
     or ("%s/unnamed.%s"):format(cwd, filetype)
-  local executable = argv[1]
 
   for i, arg in ipairs(argv) do
     if arg == "$FILENAME" then
@@ -106,7 +102,7 @@ local function format_buffer(bufnr)
   end
 
   if not output then
-    warn(("formatter %q failed: %s"):format(executable, reason))
+    warn(("formatter %q failed: %s"):format(argv[1], reason))
     return
   end
 
