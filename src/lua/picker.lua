@@ -1,11 +1,3 @@
-local function call(module, method, namespace)
-  return function()
-    local target = require(module)
-    target = namespace and target[namespace] or target
-    target[method]()
-  end
-end
-
 local function lsp(scope)
   return function()
     require("mini.extra").pickers.lsp({ scope = scope })
@@ -22,27 +14,37 @@ require("lz.n").load({
   keys = {
     {
       "<leader>f",
-      call("mini.pick", "files", "builtin"),
+      function()
+        require("mini.pick").builtin.files()
+      end,
       desc = "Find [F]iles",
     },
     {
       "<leader>/",
-      call("mini.pick", "grep_live", "builtin"),
+      function()
+        require("mini.pick").builtin.grep_live()
+      end,
       desc = "Find [G]rep",
     },
     {
       "<leader>d",
-      call("mini.extra", "diagnostic", "pickers"),
+      function()
+        require("mini.extra").pickers.diagnostic()
+      end,
       desc = "Find [D]iagnostics",
     },
     {
       "<leader>e",
-      call("mini.extra", "explorer", "pickers"),
+      function()
+        require("mini.extra").pickers.explorer()
+      end,
       desc = "File [E]xplorer",
     },
     {
       "<leader>g",
-      call("mini.extra", "git_hunks", "pickers"),
+      function()
+        require("mini.extra").pickers.git_hunks()
+      end,
       desc = "Find [G]it hunks",
     },
     { "<leader>s", lsp("document_symbol"), desc = "Find [S]ymbols" },
@@ -59,7 +61,9 @@ require("lz.n").load({
     },
     {
       "<leader>T",
-      call("mini.extra", "treesitter", "pickers"),
+      function()
+        require("mini.extra").pickers.treesitter()
+      end,
       desc = "Find [T]reesitter nodes",
     },
   },
