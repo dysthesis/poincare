@@ -16,7 +16,7 @@ end
 local pending = {}
 
 local function request(bufnr)
-  if pending[bufnr] then
+  if vim.bo[bufnr].filetype == "" or pending[bufnr] then
     return
   end
 
@@ -64,18 +64,13 @@ function M.setup()
         }),
 
         callback = function(event)
-          if vim.bo[event.buf].filetype ~= "" then
-            request(event.buf)
-          end
+          request(event.buf)
         end,
       })
 
       -- The lazy-load event may already be in progress. If filetype detection
       -- has not run yet, the FileType autocmd above handles this first buffer.
-      local current = vim.api.nvim_get_current_buf()
-      if vim.bo[current].filetype ~= "" then
-        request(current)
-      end
+      request(vim.api.nvim_get_current_buf())
     end,
   })
   registered = true
