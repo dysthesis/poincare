@@ -105,8 +105,9 @@ end
 function M.setup()
   vim.keymap.set("n", "<leader>h", M.toggle)
 
-  for i = 1, 9 do
-    vim.keymap.set("n", "<leader>" .. i, function()
+  -- <leader>1 .. <leader>9, then <leader>0 for the tenth pin.
+  for i = 1, 10 do
+    vim.keymap.set("n", "<leader>" .. i % 10, function()
       M.select(i)
     end)
   end
@@ -114,10 +115,6 @@ function M.setup()
   vim.keymap.set("n", "<leader>p", M.show, {
     desc = "Show pinned buffers",
   })
-
-  vim.keymap.set("n", "<leader>0", function()
-    M.select(10)
-  end)
 end
 
 return M
