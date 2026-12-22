@@ -16,13 +16,7 @@
     };
   });
 
-  leanTreeSitterRuntime = pkgs.runCommand "nvim-treesitter-lean" {} ''
-    mkdir -p "$out/parser" "$out/queries/lean"
-    ln -s ${leanTreeSitterGrammar}/parser "$out/parser/lean.so"
-    for query in ${leanTreeSitterGrammar}/queries/*.scm; do
-      ln -s "$query" "$out/queries/lean/$(basename "$query")"
-    done
-  '';
+  leanTreeSitterRuntime = pkgs.neovimUtils.grammarToPlugin leanTreeSitterGrammar;
 
   treesitterParsers = let
     p = pkgs.vimPlugins.nvim-treesitter-parsers;
