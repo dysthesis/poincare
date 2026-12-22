@@ -10,21 +10,22 @@
   styluaConfig = assert builtins.length styluaOptions == 2;
   assert builtins.elemAt styluaOptions 0 == "--config-path";
     builtins.elemAt styluaOptions 1;
+
+  inherit (pkgs.stdenv.hostPlatform) isLinux system;
+  inherit (self.packages.${system}.poincare) packpath;
+  linuxOnly = pkg:
+    if isLinux
+    then pkg
+    else "";
 in {
   default = pkgs.mkShellNoCC {
     MINI_TEST_RTP = pkgs.vimPlugins.mini-nvim;
-    POINCARE_PACKPATH = self.packages.${pkgs.stdenv.hostPlatform.system}.poincare.packpath;
+    POINCARE_PACKPATH = packpath;
     TEST_NVIM = pkgs.neovim-unwrapped;
     TEST_BASH = pkgs.bash;
     TEST_CORE = pkgs.coreutils;
-    TEST_UTIL =
-      if pkgs.stdenv.hostPlatform.isLinux
-      then pkgs.util-linux
-      else "";
-    TEST_IP =
-      if pkgs.stdenv.hostPlatform.isLinux
-      then pkgs.iproute2
-      else "";
+    TEST_UTIL = linuxOnly pkgs.util-linux;
+    TEST_IP = linuxOnly pkgs.iproute2;
     TEST_NIX = pkgs.nix;
     TEST_PYTHON = pkgs.python3;
     TEST_SELENE = pkgs.selene;
@@ -38,7 +39,7 @@ in {
     packages =
       (with pkgs; [
         # Build the plugin runtime and namespace tools for focused regressions.
-        self.packages.${pkgs.stdenv.hostPlatform.system}.poincare.packpath
+        packpath
         bash
         coreutils
         nix
@@ -74,11 +75,11 @@ in {
         just
         hyperfine
 
-        inputs.bombadil.packages.${pkgs.stdenv.hostPlatform.system}.default
+        inputs.bombadil.packages.${system}.default
         cargo
         fish
       ])
-      ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (
+      ++ pkgs.lib.optionals isLinux (
         with pkgs; [
           util-linux
           iproute2
