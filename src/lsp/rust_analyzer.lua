@@ -1,17 +1,3 @@
-local function reload_workspace(bufnr)
-  local clients = vim.lsp.get_clients({ bufnr = bufnr, name = "rust_analyzer" })
-  for _, client in ipairs(clients) do
-    vim.notify("Reloading Cargo Workspace")
-    ---@diagnostic disable-next-line:param-type-mismatch
-    client:request("rust-analyzer/reloadWorkspace", nil, function(err)
-      if err then
-        error(tostring(err))
-      end
-      vim.notify("Cargo workspace reloaded")
-    end, 0)
-  end
-end
-
 -- Files in Cargo/rustup caches and the toolchain sources join the latest
 -- rust_analyzer client instead of starting a server per library.
 local function is_library(fname)
@@ -26,7 +12,7 @@ local function is_library(fname)
       { text = true }
     )
     :wait()
-  if sysroot.code == 0 and sysroot.stdout then
+  if sysroot.code == 0 then
     sysroot_src =
       vim.fs.joinpath(vim.trim(sysroot.stdout), "lib/rustlib/src/rust/library")
   end
@@ -97,8 +83,7 @@ return {
         end)
         return
       end
-      local workspace_root = output.stdout
-        and vim.json.decode(output.stdout).workspace_root
+      local workspace_root = vim.json.decode(output.stdout).workspace_root
       on_dir(
         workspace_root and vim.fs.normalize(workspace_root) or cargo_crate_dir
       )
@@ -139,7 +124,18 @@ return {
   },
   on_attach = function(_, bufnr)
     vim.api.nvim_buf_create_user_command(bufnr, "LspCargoReload", function()
-      reload_workspace(bufnr)
+      local clients =
+        vim.lsp.get_clients({ bufnr = bufnr, name = "rust_analyzer" })
+      for _, client in ipairs(clients) do
+        vim.notify("Reloading Cargo Workspace")
+        ---@diagnostic disable-next-line:param-type-mismatch
+        client:request("rust-analyzer/reloadWorkspace", nil, function(err)
+          if err then
+            error(tostring(err))
+          end
+          vim.notify("Cargo workspace reloaded")
+        end, 0)
+      end
     end, { desc = "Reload current cargo workspace" })
   end,
 }
