@@ -36,7 +36,11 @@ function M.setup()
     "tinymist",
   }) do
     -- vim.lsp.enable accepts a missing server, then logs an error per buffer.
-    if vim.fn.executable(vim.lsp.config[name].cmd[1]) == 1 then
+    -- rust_analyzer resolves its root and runs code lenses through cargo.
+    if
+      vim.fn.executable(vim.lsp.config[name].cmd[1]) == 1
+      and (name ~= "rust_analyzer" or vim.fn.executable("cargo") == 1)
+    then
       vim.lsp.enable(name)
     end
   end
