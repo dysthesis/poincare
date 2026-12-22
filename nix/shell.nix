@@ -13,7 +13,7 @@
 in {
   default = pkgs.mkShellNoCC {
     MINI_TEST_RTP = pkgs.vimPlugins.mini-nvim;
-    POINCARE_PACKPATH = self.packages.${pkgs.system}.poincare.packpath;
+    POINCARE_PACKPATH = self.packages.${pkgs.stdenv.hostPlatform.system}.poincare.packpath;
     TEST_NVIM = pkgs.neovim-unwrapped;
     TEST_BASH = pkgs.bash;
     TEST_CORE = pkgs.coreutils;
@@ -38,7 +38,7 @@ in {
     packages =
       (with pkgs; [
         # Build the plugin runtime and namespace tools for focused regressions.
-        self.packages.${pkgs.system}.poincare.packpath
+        self.packages.${pkgs.stdenv.hostPlatform.system}.poincare.packpath
         bash
         coreutils
         nix
@@ -74,7 +74,7 @@ in {
         just
         hyperfine
 
-        inputs.bombadil.packages.${pkgs.system}.default
+        inputs.bombadil.packages.${pkgs.stdenv.hostPlatform.system}.default
         cargo
         fish
       ])
