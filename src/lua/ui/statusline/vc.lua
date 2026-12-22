@@ -5,25 +5,17 @@ local backends = {
   {
     marker = ".jj",
 
-    command = function(root)
-      return {
-        "jj",
-        "--repository",
-        root,
-        "--no-pager",
-        "log",
-        "--no-graph",
-        "-r",
-        "@",
-        "-T",
-        table.concat({
-          "try(bookmarks.first().name(), change_id.shortest(8))",
-          ' ++ "\\t" ++ ',
-          'if(empty, "clean", "dirty")',
-          ' ++ "\\n"',
-        }),
-      }
-    end,
+    command = {
+      "jj",
+      "--repository",
+      "--no-pager",
+      "log",
+      "--no-graph",
+      "-r",
+      "@",
+      "-T",
+      [[try(bookmarks.first().name(), change_id.shortest(8)) ++ "\t" ++ if(empty, "clean", "dirty") ++ "\n"]],
+    },
 
     parse = function(output)
       local label, status = output:match("^([^\t]+)\t([^\n]+)")
@@ -42,16 +34,7 @@ local backends = {
   {
     marker = ".git",
 
-    command = function(root)
-      return {
-        "git",
-        "-C",
-        root,
-        "status",
-        "--porcelain=v2",
-        "--branch",
-      }
-    end,
+    command = { "git", "-C", "status", "--porcelain=v2", "--branch" },
 
     parse = function(output)
       local branch
@@ -90,10 +73,6 @@ local repos = {}
 -- Per buffer: its repository record, or false outside any repository.
 local buffer_repos = {}
 
-local function redraw()
-  vim.schedule(vim.cmd.redrawstatus)
-end
-
 local function repo_of(buf)
   if buffer_repos[buf] == nil then
     buffer_repos[buf] = false
@@ -122,9 +101,13 @@ local function query(repo)
   repo.pending = true
   repo.stale = false
 
+  -- Each command's second word is the option that takes the repository root.
+  local command = vim.list_extend({}, repo.backend.command)
+  table.insert(command, 3, repo.root)
+
   local started = pcall(
     vim.system,
-    repo.backend.command(repo.root),
+    command,
     -- A background git status must not take index.lock from the user's git.
     { text = true, env = { GIT_OPTIONAL_LOCKS = "0" } },
     function(result)
@@ -138,14 +121,15 @@ local function query(repo)
         repo.status = result.code == 0
             and repo.backend.parse(result.stdout or "")
           or false
-        redraw()
+        vim.cmd.redrawstatus()
       end)
     end
   )
   if not started then
     repo.pending = false
     repo.status = false
-    redraw()
+    -- Reached from statusline evaluation, where redrawing is not allowed.
+    vim.schedule(vim.cmd.redrawstatus)
   end
 end
 
