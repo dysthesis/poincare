@@ -43,21 +43,13 @@ local function buffer_text(buf)
   return text
 end
 
-local function sign(buf, line, kind)
-  local spec = signs[kind]
-
-  vim.api.nvim_buf_set_extmark(buf, ns, line - 1, 0, {
-    sign_text = spec.text,
-    sign_hl_group = spec.hl,
-  })
-end
-
 local function detach(buf)
   state[buf] = nil
   if vim.api.nvim_buf_is_valid(buf) then
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   end
 end
+
 local function render(buf)
   local bufstate = state[buf]
 
@@ -86,22 +78,23 @@ local function render(buf)
 
   for _, hunk in ipairs(hunks) do
     local _, count_a, start_b, count_b = unpack(hunk)
+    local spec, first, last = signs.change, start_b, start_b + count_b - 1
 
     if count_a == 0 then
-      -- Added lines.
-      for line = start_b, start_b + count_b - 1 do
-        sign(buf, line, "add")
-      end
+      spec = signs.add
     elseif count_b == 0 then
       -- Deleted lines no longer exist, so mark the nearest
       -- surviving line.
-      local line = math.max(1, math.min(start_b, nlines))
-      sign(buf, line, "delete")
-    else
-      -- Changed lines.
-      for line = start_b, start_b + count_b - 1 do
-        sign(buf, line, "change")
-      end
+      spec = signs.delete
+      first = math.max(1, math.min(start_b, nlines))
+      last = first
+    end
+
+    for line = first, last do
+      vim.api.nvim_buf_set_extmark(buf, ns, line - 1, 0, {
+        sign_text = spec.text,
+        sign_hl_group = spec.hl,
+      })
     end
   end
 end
@@ -146,16 +139,11 @@ local function attach(buf)
         return
       end
       if
-        vim.bo[buf].buftype ~= ""
+        result.code ~= 0 -- Not present in the index, e.g. an untracked file.
+        or vim.bo[buf].buftype ~= ""
         or vim.api.nvim_buf_get_name(buf) ~= path
         or vim.fs.root(path, ".git") ~= root
       then
-        detach(buf)
-        return
-      end
-
-      if result.code ~= 0 then
-        -- Not present in the index, e.g. an untracked file.
         detach(buf)
         return
       end
@@ -164,11 +152,8 @@ local function attach(buf)
       render(buf)
     end)
   end)
-  if
-    not started
-    and state[buf] == request
-    and vim.api.nvim_buf_is_valid(buf)
-  then
+  -- The callback is scheduled, so a failed start still owns state[buf].
+  if not started then
     detach(buf)
   end
 end
