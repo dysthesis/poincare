@@ -3,6 +3,7 @@
 -- the server list in `lua/lang/init.lua` and the policies in `after/ftplugin/`.
 
 vim.api.nvim_create_autocmd("LspAttach", {
+  group = vim.api.nvim_create_augroup("lsp_attach", { clear = true }),
   desc = "LSP actions",
   callback = function(event)
     local bufnr = event.buf

@@ -132,15 +132,10 @@ local function setup_tmux()
   end
   mark(true)
 
-  vim.api.nvim_create_autocmd({ "VimSuspend", "VimLeavePre" }, {
-    callback = function()
-      mark(false)
-    end,
-  })
-
-  vim.api.nvim_create_autocmd("VimResume", {
-    callback = function()
-      mark(true)
+  vim.api.nvim_create_autocmd({ "VimSuspend", "VimLeavePre", "VimResume" }, {
+    group = vim.api.nvim_create_augroup("tmux_pane_is_vim", { clear = true }),
+    callback = function(event)
+      mark(event.event == "VimResume")
     end,
   })
 end

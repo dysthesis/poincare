@@ -200,17 +200,14 @@ function M.setup()
 
   vim.api.nvim_create_autocmd("OptionSet", {
     group = group,
-    pattern = "endofline",
-    callback = function()
-      render(vim.api.nvim_get_current_buf())
-    end,
-  })
-
-  vim.api.nvim_create_autocmd("OptionSet", {
-    group = group,
-    pattern = "buftype",
-    callback = function()
-      attach(vim.api.nvim_get_current_buf())
+    pattern = { "endofline", "buftype" },
+    callback = function(event)
+      local buf = vim.api.nvim_get_current_buf()
+      if event.match == "endofline" then
+        render(buf)
+      else
+        attach(buf)
+      end
     end,
   })
 

@@ -13,6 +13,7 @@ end
 -- typeahead (macros, fast input), so a mapping can see the line without the
 -- characters typed just before it, and a replay would differ from live input.
 vim.api.nvim_create_autocmd("InsertCharPre", {
+  group = vim.api.nvim_create_augroup("autopair_unbatch", { clear = true }),
   desc = "Keep typeahead unbatched for autopair neighbour checks",
   callback = function() end,
 })

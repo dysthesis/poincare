@@ -220,13 +220,15 @@ require("lz.n").load({
       })
     end
     border_highlight()
+    local group = vim.api.nvim_create_augroup("completion", { clear = true })
     vim.api.nvim_create_autocmd("ColorScheme", {
-      group = vim.api.nvim_create_augroup("pmenu_border", { clear = true }),
+      group = group,
       callback = border_highlight,
     })
 
     -- CompleteDone sees the inserted word, before snippet expansion.
     vim.api.nvim_create_autocmd("CompleteDone", {
+      group = group,
       callback = function()
         local completed = vim.v.completed_item
         local data = completed.user_data

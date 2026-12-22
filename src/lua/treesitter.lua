@@ -1,6 +1,7 @@
 -- Enable treesitter highlighting everywhere except LaTeX (upstream queries
 -- are still experimental there).
 vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("treesitter_start", { clear = true }),
   callback = function(event)
     if event.match ~= "latex" then
       pcall(vim.treesitter.start, event.buf, event.match)
