@@ -26,7 +26,6 @@ autocmd("LspAttach", {
       "<cmd>lua vim.lsp.buf.format({async = true})<cr>",
       opts
     )
-    map("i", "<C-s>", vim.lsp.buf.signature_help, opts)
     map("n", "<leader>cd", vim.lsp.buf.declaration, opts)
     map("n", "<leader>ci", vim.lsp.buf.implementation, opts)
     map("n", "<leader>ct", vim.lsp.buf.type_definition, opts)
