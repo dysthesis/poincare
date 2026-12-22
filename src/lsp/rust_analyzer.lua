@@ -44,19 +44,15 @@ local function is_library(fname)
   end
 end
 
+-- Other lens kinds are enabled by default.
 local settings = {
   lens = {
-    debug = { enable = true },
-    enable = true,
-    implementations = { enable = true },
     references = {
       adt = { enable = true },
       enumVariant = { enable = true },
       method = { enable = true },
       trait = { enable = true },
     },
-    run = { enable = true },
-    updateTest = { enable = true },
   },
 }
 
