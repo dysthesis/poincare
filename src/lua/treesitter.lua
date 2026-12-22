@@ -21,12 +21,7 @@ require("lz.n").load({
           ["@statement.outer"] = "V",
           ["@assignment.outer"] = "V",
           ["@comment.outer"] = "V",
-          ["@comment.inner"] = "v",
-          ["@conditional.inner"] = "v",
         },
-      },
-      move = {
-        set_jumps = true,
       },
     })
 
