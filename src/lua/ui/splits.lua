@@ -39,18 +39,6 @@ local function at_edge(direction)
   return vim.fn.winnr() == vim.fn.winnr(direction)
 end
 
-local function position(axis)
-  if at_edge(axis.first) then
-    return "start"
-  end
-
-  if at_edge(axis.last) then
-    return "last"
-  end
-
-  return "middle"
-end
-
 local function move(direction)
   local current = vim.api.nvim_get_current_win()
 
@@ -72,8 +60,10 @@ local function resize(direction)
     vim.cmd(("%s %s%d"):format(axis.command, sign, amount))
   end
 
+  local first, last = at_edge(axis.first), at_edge(axis.last)
+
   -- No separator exists along this axis inside Neovim.
-  if at_edge(axis.first) and at_edge(axis.last) then
+  if first and last then
     tmux({
       "resize-pane",
       "-" .. tmux_flags[direction],
@@ -82,34 +72,19 @@ local function resize(direction)
     return
   end
 
-  local pos = position(axis)
-
   -- Move the separator towards `direction`: the last window
   -- owns the separator before it, the others the one after.
-  local sign = ((direction == axis.last) ~= (pos == "last")) and "+" or "-"
+  local sign = ((direction == axis.last) ~= last) and "+" or "-"
 
   local before = vim.api.nvim_win_get_position(0)[axis.coordinate]
 
   run(sign)
 
-  if pos ~= "middle" then
+  if first or last then
     return
   end
 
   local after = vim.api.nvim_win_get_position(0)[axis.coordinate]
-
-  -- Neovim has a slightly awkward bottom-edge case when
-  -- resizing stacked middle windows.
-  if axis == vertical and at_edge("j") then
-    local inverse = sign == "+" and "-" or "+"
-
-    run(inverse)
-
-    vim.cmd("wincmd j")
-    run(inverse)
-
-    return
-  end
 
   local correction
   if sign == "-" and after > before then
