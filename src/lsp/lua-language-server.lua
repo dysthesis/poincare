@@ -44,16 +44,13 @@ return {
     end
     on_dir(root)
   end,
-  before_init = function(params, config)
+  before_init = function(_, config)
     local workspace = config.settings.Lua.workspace
     if workspace.library ~= nil then
       return
     end
 
-    local root = params.rootUri ~= vim.NIL
-        and params.rootUri
-        and canonical(vim.uri.to_fname(params.rootUri))
-      or nil
+    local root = config.root_dir and canonical(config.root_dir)
     -- Client.settings already holds this table; do not replace config.settings
     -- or send a late configuration notification that reloads the workspace.
     workspace.library = root == canonical(vim.fn.stdpath("config"))
