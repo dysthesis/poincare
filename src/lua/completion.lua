@@ -142,57 +142,39 @@ local function process_items(items, base)
   -- Native fuzzy scores still win as the user types. Supply the initial
   -- order and break ties without freezing the menu with 'nosort'.
   local deprecated_tag = vim.lsp.protocol.CompletionTag.Deprecated
-  -- With only boolean deprecation ranks, index order breaks every tie.
+  local function deprecated(item)
+    return item.deprecated
+      or (item.tags and vim.tbl_contains(item.tags, deprecated_tag))
+  end
+  -- Without any rank, index order breaks every tie: skip the sort.
   -- Repeated tables need the full ranking with their last occurrence's index.
-  local ranks = {}
-  local plain = true
-  local deprecated_items
+  local seen = {}
+  local ranked = false
   for _, item in ipairs(matches) do
     if
       item.sortText ~= nil
       or item.preselect
       or recent[item.client_id]
-      or ranks[item] ~= nil
-      or (item.deprecated and item.deprecated ~= true)
+      or seen[item]
+      or deprecated(item)
     then
-      plain = false
+      ranked = true
       break
     end
-    local deprecated = item.deprecated
-      or (item.tags and vim.tbl_contains(item.tags, deprecated_tag))
-    ranks[item] = deprecated or false
-    if deprecated then
-      deprecated_items = deprecated_items or {}
-      deprecated_items[#deprecated_items + 1] = item
-    end
+    seen[item] = true
   end
-  if plain then
-    -- Only compact after ruling out fallback, which needs the original order.
-    if deprecated_items then
-      local next_index = 1
-      for _, item in ipairs(matches) do
-        if not ranks[item] then
-          matches[next_index] = item
-          next_index = next_index + 1
-        end
-      end
-      for _, item in ipairs(deprecated_items) do
-        matches[next_index] = item
-        next_index = next_index + 1
-      end
-    end
+  if not ranked then
     return matches
   end
 
+  local ranks = {}
   local single_client, has_sort = true, false
   for i, item in ipairs(matches) do
     single_client = single_client and item.client_id == matches[1].client_id
     has_sort = has_sort or item.sortText ~= nil
-    local deprecated = item.deprecated
-      or (item.tags and vim.tbl_contains(item.tags, deprecated_tag))
     local labels = recent[item.client_id]
     ranks[item] = {
-      deprecated = deprecated or false,
+      deprecated = deprecated(item) or false,
       preferred = item.preselect or false,
       recency = labels and labels[item.label] or math.huge,
       sort = item.sortText or item.label,
