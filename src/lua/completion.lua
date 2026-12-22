@@ -204,8 +204,6 @@ end
 
 require("lz.n").load({
   "mini.completion",
-  lazy = false,
-
   after = function()
     vim.o.pumborder = "rounded"
     vim.opt.completeopt = {

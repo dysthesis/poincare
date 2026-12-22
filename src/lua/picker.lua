@@ -7,10 +7,6 @@ end
 require("lz.n").load({
   "mini.pick",
   cmd = "Pick",
-  load = function(name)
-    vim.cmd.packadd(name)
-    vim.cmd.packadd("mini.extra")
-  end,
   keys = {
     {
       "<leader>f",
@@ -68,6 +64,7 @@ require("lz.n").load({
     },
   },
   after = function()
+    vim.cmd.packadd("mini.extra")
     local MiniPick = require("mini.pick")
     MiniPick.setup({
       mappings = {

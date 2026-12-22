@@ -1,7 +1,5 @@
 require("lz.n").load({
   "mini.icons",
-  lazy = false,
-
   after = function()
     local icons = require("mini.icons")
 
