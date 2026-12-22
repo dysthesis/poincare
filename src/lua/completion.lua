@@ -1,5 +1,4 @@
 -- During the second omnifunc call Neovim has removed the typed base.
--- CompleteDone sees the inserted word, before snippet expansion.
 local function receiver(inserted)
   local col = vim.api.nvim_win_get_cursor(0)[2] - #inserted
   if col <= 0 then
@@ -11,30 +10,6 @@ local function receiver(inserted)
   return prefix:match("([%w_]+%.)$")
     or prefix:match("([%w_]+::?)$")
     or prefix:match("([%w_]+%->)$")
-end
-
-local history_limit = 32
-
-local function remember_choice()
-  local completed = vim.v.completed_item
-  local data = completed.user_data
-  if vim.v.event.reason ~= "accept" or type(data) ~= "table" then
-    return
-  end
-  local item = data.lsp and data.lsp.item
-  local key = item and item.client_id and receiver(completed.word)
-  if not key then
-    return
-  end
-
-  local history = vim.b.completion_history or {}
-  table.insert(
-    history,
-    1,
-    { receiver = key, label = item.label, client = item.client_id }
-  )
-  history[history_limit + 1] = nil
-  vim.b.completion_history = history
 end
 
 local function plain_scalar(value)
@@ -51,75 +26,9 @@ local function plain_scalar(value)
   return kind == "boolean"
 end
 
--- Bypass Vimscript conversion only for plain objects with scalar fields or
--- unshared lists of scalars. Unique filter words already rule out shared items.
-local function copy_matches(matches)
-  local copies, seen = {}, {}
-  for i, item in ipairs(matches) do
-    if getmetatable(item) ~= nil then
-      return nil
-    end
-    local copy = {}
-    for field, value in pairs(item) do
-      if
-        type(field) ~= "string"
-        or field == ""
-        or field:find("\0", 1, true)
-      then
-        return nil
-      end
-      if type(value) == "table" then
-        if
-          getmetatable(value) ~= nil
-          or seen[value]
-          or not vim.islist(value)
-        then
-          return nil
-        end
-        seen[value] = true
-        local list = {}
-        for j, element in ipairs(value) do
-          if not plain_scalar(element) then
-            return nil
-          end
-          list[j] = element
-        end
-        copy[field] = list
-      elseif plain_scalar(value) then
-        copy[field] = value
-      else
-        return nil
-      end
-    end
-    copies[i] = copy
-  end
-  return copies
-end
-
-local function fuzzy_matches(items, base, key)
-  -- Avoid the extra lookup table and Vimscript call on small menus.
-  if #items < 256 or type(base) ~= "string" or base:find("%z") then
-    return vim.fn.matchfuzzy(items, base, { key = key })
-  end
-
-  local words, by_word = {}, {}
-  for i, item in ipairs(items) do
-    local word = rawget(item, key)
-    if by_word[word] then
-      return vim.fn.matchfuzzy(items, base, { key = key })
-    end
-    words[i], by_word[word] = word, item
-  end
-
-  local matches = vim.fn.matchfuzzy(words, base)
-  for i, word in ipairs(matches) do
-    matches[i] = by_word[word]
-  end
-  -- mini.completion adds highlighting, so survivors need independent payloads.
-  return copy_matches(matches) or vim.fn.copy(matches)
-end
-
-local function fuzzy_options(items, base)
+-- mini.completion matches filterText or label per item. Only replace its
+-- text callback when a single native matchfuzzy key does the same work.
+local function fuzzy_filtersort(items, base)
   if
     base == ""
     or not vim.o.completeopt:find("fuzzy")
@@ -127,9 +36,6 @@ local function fuzzy_options(items, base)
   then
     return nil
   end
-
-  -- mini.completion matches filterText or label per item. Only replace its
-  -- text callback when a single native matchfuzzy key does the same work.
   local key
   for _, item in ipairs(items) do
     if type(item) ~= "table" then
@@ -145,18 +51,79 @@ local function fuzzy_options(items, base)
   if not key then
     return nil
   end
-  return {
-    filtersort = function(candidates, query)
-      return fuzzy_matches(candidates, query, key)
-    end,
-  }
+
+  return function(candidates, query)
+    -- Avoid the extra lookup table and Vimscript call on small menus.
+    if #candidates < 256 or type(query) ~= "string" or query:find("%z") then
+      return vim.fn.matchfuzzy(candidates, query, { key = key })
+    end
+
+    local words, by_word = {}, {}
+    for i, item in ipairs(candidates) do
+      local word = rawget(item, key)
+      if by_word[word] then
+        return vim.fn.matchfuzzy(candidates, query, { key = key })
+      end
+      words[i], by_word[word] = word, item
+    end
+
+    local matches = vim.fn.matchfuzzy(words, query)
+    for i, word in ipairs(matches) do
+      matches[i] = by_word[word]
+    end
+
+    -- mini.completion adds highlighting, so survivors need independent
+    -- payloads. Bypass Vimscript conversion only for plain objects with scalar
+    -- fields or unshared lists of scalars. Unique filter words already rule
+    -- out shared items.
+    local copies, seen = {}, {}
+    for i, item in ipairs(matches) do
+      if getmetatable(item) ~= nil then
+        return vim.fn.copy(matches)
+      end
+      local copy = {}
+      for field, value in pairs(item) do
+        if
+          type(field) ~= "string"
+          or field == ""
+          or field:find("\0", 1, true)
+        then
+          return vim.fn.copy(matches)
+        end
+        if type(value) == "table" then
+          if
+            getmetatable(value) ~= nil
+            or seen[value]
+            or not vim.islist(value)
+          then
+            return vim.fn.copy(matches)
+          end
+          seen[value] = true
+          local list = {}
+          for j, element in ipairs(value) do
+            if not plain_scalar(element) then
+              return vim.fn.copy(matches)
+            end
+            list[j] = element
+          end
+          copy[field] = list
+        elseif plain_scalar(value) then
+          copy[field] = value
+        else
+          return vim.fn.copy(matches)
+        end
+      end
+      copies[i] = copy
+    end
+    return copies
+  end
 end
 
 local function process_items(items, base)
   local matches = require("mini.completion").default_process_items(
     items,
     base,
-    fuzzy_options(items, base)
+    { filtersort = fuzzy_filtersort(items, base) }
   )
   if #matches < 2 then
     return matches
@@ -278,23 +245,36 @@ require("lz.n").load({
       callback = border_highlight,
     })
 
-    vim.api.nvim_create_autocmd("CompleteDone", { callback = remember_choice })
+    -- CompleteDone sees the inserted word, before snippet expansion.
+    vim.api.nvim_create_autocmd("CompleteDone", {
+      callback = function()
+        local completed = vim.v.completed_item
+        local data = completed.user_data
+        if vim.v.event.reason ~= "accept" or type(data) ~= "table" then
+          return
+        end
+        local item = data.lsp and data.lsp.item
+        local key = item and item.client_id and receiver(completed.word)
+        if not key then
+          return
+        end
+        local history = vim.b.completion_history or {}
+        table.insert(
+          history,
+          1,
+          { receiver = key, label = item.label, client = item.client_id }
+        )
+        history[33] = nil -- Keep the 32 most recent choices.
+        vim.b.completion_history = history
+      end,
+    })
     require("mini.completion").setup({
-      delay = {
-        completion = 30,
-        info = 100,
-        signature = 50,
-      },
-
+      -- Info and signature delays and 'single' window borders are defaults.
+      delay = { completion = 30 },
       lsp_completion = {
         source_func = "omnifunc",
         auto_setup = false,
         process_items = process_items,
-      },
-
-      window = {
-        info = { border = "single" },
-        signature = { border = "single" },
       },
     })
   end,
