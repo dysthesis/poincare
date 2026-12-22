@@ -125,7 +125,8 @@ local function query(repo)
   local started = pcall(
     vim.system,
     repo.backend.command(repo.root),
-    { text = true },
+    -- A background git status must not take index.lock from the user's git.
+    { text = true, env = { GIT_OPTIONAL_LOCKS = "0" } },
     function(result)
       vim.schedule(function()
         repo.pending = false
