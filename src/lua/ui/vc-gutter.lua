@@ -8,14 +8,17 @@ local signs = {
   add = {
     text = "│",
     hl = "GitGutterAdd",
+    link = "DiffAdd",
   },
   change = {
     text = "│",
     hl = "GitGutterChange",
+    link = "DiffChange",
   },
   delete = {
     text = "_",
     hl = "GitGutterDelete",
+    link = "DiffDelete",
   },
 }
 
@@ -170,20 +173,21 @@ local function attach(buf)
   end
 end
 
+local function highlights()
+  for _, spec in pairs(signs) do
+    vim.api.nvim_set_hl(0, spec.hl, { link = spec.link })
+  end
+end
+
 function M.setup()
-  vim.api.nvim_set_hl(0, "GitGutterAdd", {
-    link = "DiffAdd",
-  })
-
-  vim.api.nvim_set_hl(0, "GitGutterChange", {
-    link = "DiffChange",
-  })
-
-  vim.api.nvim_set_hl(0, "GitGutterDelete", {
-    link = "DiffDelete",
-  })
+  highlights()
   local group = vim.api.nvim_create_augroup("git-gutter", {
     clear = true,
+  })
+
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = group,
+    callback = highlights,
   })
 
   vim.api.nvim_create_autocmd({

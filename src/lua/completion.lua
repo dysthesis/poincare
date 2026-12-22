@@ -267,8 +267,15 @@ require("lz.n").load({
       "fuzzy",
     }
 
-    vim.api.nvim_set_hl(0, "PmenuBorder", {
-      link = "FloatBorder",
+    local function border_highlight()
+      vim.api.nvim_set_hl(0, "PmenuBorder", {
+        link = "FloatBorder",
+      })
+    end
+    border_highlight()
+    vim.api.nvim_create_autocmd("ColorScheme", {
+      group = vim.api.nvim_create_augroup("pmenu_border", { clear = true }),
+      callback = border_highlight,
     })
 
     vim.api.nvim_create_autocmd("CompleteDone", { callback = remember_choice })

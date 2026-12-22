@@ -4,16 +4,17 @@ local wo, g, cmd, opt = vim.wo, vim.g, vim.cmd, vim.o
 g.minimal_transparent = true -- transparent background
 cmd.colorscheme("minimal")
 
-local transparent_pmenu = {
-  "Pmenu",
-  "PmenuKind",
-  "PmenuExtra",
-  "PmenuMatch",
-}
-
-for _, group in ipairs(transparent_pmenu) do
-  vim.cmd(("highlight %s guibg=NONE ctermbg=NONE"):format(group))
+local function transparent_pmenu()
+  for _, group in ipairs({ "Pmenu", "PmenuKind", "PmenuExtra", "PmenuMatch" }) do
+    cmd(("highlight %s guibg=NONE ctermbg=NONE"):format(group))
+  end
 end
+
+transparent_pmenu()
+vim.api.nvim_create_autocmd("ColorScheme", {
+  group = vim.api.nvim_create_augroup("transparent_pmenu", { clear = true }),
+  callback = transparent_pmenu,
+})
 
 opt.conceallevel = 2 -- How much syntax to hide
 wo.relativenumber = true
