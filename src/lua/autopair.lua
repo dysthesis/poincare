@@ -22,7 +22,7 @@ require("lz.n").load({
   event = { "InsertEnter", "CmdlineEnter" },
   after = function()
     require("mini.pairs").setup({
-      modes = { insert = true, command = true, terminal = true },
+      modes = { command = true, terminal = true },
       mappings = {
         ["("] = open,
         ["["] = open,
