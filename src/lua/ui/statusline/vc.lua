@@ -1,15 +1,9 @@
 local M = {}
 local literal = require("ui.statusline.text")
 
-local state = {}
-local roots = {}
-
-local function redraw()
-  vim.schedule(vim.cmd.redrawstatus)
-end
-
+-- Ordered: an enclosing .jj anywhere up the tree wins over a nearer .git.
 local backends = {
-  jj = {
+  {
     marker = ".jj",
 
     command = function(root)
@@ -46,7 +40,7 @@ local backends = {
     end,
   },
 
-  git = {
+  {
     marker = ".git",
 
     command = function(root)
@@ -91,82 +85,66 @@ local backends = {
   },
 }
 
-local backend_order = {
-  "jj",
-  "git",
-}
+-- Per repository: { backend, root, pending, stale, status }, where status is
+-- nil before the first query and false when the last query gave no status.
+local repos = {}
+-- Per buffer: its repository record, or false outside any repository.
+local buffer_repos = {}
 
-local function detect(buf)
-  local cached = roots[buf]
-
-  if cached ~= nil then
-    return cached or nil
-  end
-
-  for _, name in ipairs(backend_order) do
-    local backend = backends[name]
-    local root = vim.fs.root(buf, backend.marker)
-
-    if root then
-      local result = {
-        kind = name,
-        root = root,
-      }
-
-      roots[buf] = result
-      return result
-    end
-  end
-
-  roots[buf] = false
-  return nil
+local function redraw()
+  vim.schedule(vim.cmd.redrawstatus)
 end
 
-local function refresh_repo(repo, invalidate)
-  local key = repo.kind .. ":" .. repo.root
-  local cached = state[key]
+local function repo_of(buf)
+  if buffer_repos[buf] == nil then
+    buffer_repos[buf] = false
 
-  if cached and cached.pending then
-    if invalidate then
-      cached.refresh_requested = true
+    for _, backend in ipairs(backends) do
+      local root = vim.fs.root(buf, backend.marker)
+
+      if root then
+        local key = backend.marker .. ":" .. root
+        repos[key] = repos[key] or { backend = backend, root = root }
+        buffer_repos[buf] = repos[key]
+        break
+      end
     end
+  end
+
+  return buffer_repos[buf] or nil
+end
+
+local function query(repo)
+  if repo.pending then
+    repo.stale = true
     return
   end
 
-  cached = cached or {}
-  state[key] = cached
-  cached.pending = true
-  cached.refresh_requested = false
-
-  local backend = backends[repo.kind]
+  repo.pending = true
+  repo.stale = false
 
   local started = pcall(
     vim.system,
-    backend.command(repo.root),
+    repo.backend.command(repo.root),
     { text = true },
     function(result)
       vim.schedule(function()
-        local current = state[key]
-
-        if current ~= cached then
+        repo.pending = false
+        if repo.stale then
+          query(repo)
           return
         end
 
-        current.pending = false
-        if current.refresh_requested then
-          refresh_repo(repo)
-          return
-        end
-
-        current.status = result.code == 0 and backend.parse(result.stdout or "")
-          or nil
+        repo.status = result.code == 0
+            and repo.backend.parse(result.stdout or "")
+          or false
         redraw()
       end)
     end
   )
   if not started then
-    cached.pending = false
-    cached.status = nil
+    repo.pending = false
+    repo.status = false
     redraw()
   end
 end
@@ -174,39 +152,34 @@ end
 function M.refresh(buf)
   buf = buf or vim.api.nvim_get_current_buf()
 
-  roots[buf] = nil
+  buffer_repos[buf] = nil
 
-  local repo = detect(buf)
+  local repo = repo_of(buf)
 
   if repo then
-    refresh_repo(repo, true)
+    query(repo)
   end
 end
 
 function M.component()
-  local buf = vim.api.nvim_get_current_buf()
-  local repo = detect(buf)
+  local repo = repo_of(vim.api.nvim_get_current_buf())
 
   if not repo then
     return ""
   end
 
-  local key = repo.kind .. ":" .. repo.root
-  local current = state[key]
-
-  if not current then
-    refresh_repo(repo)
-    return ""
+  if repo.status == nil and not repo.pending then
+    query(repo)
   end
 
-  local status = current.status
+  local status = repo.status
   if not status then
     return ""
   end
 
   local result = {
     "%#StatusLineVcIcon#",
-    " ",
+    " ",
     "%#StatusLineVc#",
     " ",
     literal(status.label),
