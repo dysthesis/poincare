@@ -35,46 +35,47 @@ require("lz.n").load({
     local swap = require("nvim-treesitter-textobjects.swap")
     local map = vim.keymap.set
 
-    local function map_sel(lhs, capture, desc)
+    for _, spec in ipairs({
+      { "af", "@function.outer", "TS select function outer" },
+      { "if", "@function.inner", "TS select function inner" },
+      { "ac", "@class.outer", "TS select class outer" },
+      { "ic", "@class.inner", "TS select class inner" },
+      { "aC", "@call.outer", "TS select call outer" },
+      { "iC", "@call.inner", "TS select call inner" },
+      { "a#", "@comment.outer", "TS select comment outer" },
+      { "i#", "@comment.inner", "TS select comment inner" },
+      { "ai", "@conditional.outer", "TS select conditional outer" },
+      { "ii", "@conditional.outer", "TS select conditional outer" },
+      { "al", "@loop.outer", "TS select loop outer" },
+      { "il", "@loop.inner", "TS select loop inner" },
+      { "aP", "@parameter.outer", "TS select parameter outer" },
+      { "iP", "@parameter.inner", "TS select parameter inner" },
+      { "aa", "@assignment.outer", "TS select assignment outer" },
+      { "ia", "@assignment.inner", "TS select assignment inner" },
+      { "aL", "@assignment.lhs", "TS select assignment lhs" },
+      { "iL", "@assignment.lhs", "TS select assignment lhs" },
+      { "aR", "@assignment.rhs", "TS select assignment rhs" },
+      { "iR", "@assignment.rhs", "TS select assignment rhs" },
+      { "aA", "@attribute.outer", "TS select attribute outer" },
+      { "iA", "@attribute.inner", "TS select attribute inner" },
+      { "ab", "@block.outer", "TS select block outer" },
+      { "ib", "@block.inner", "TS select block inner" },
+      { "aF", "@frame.outer", "TS select frame outer" },
+      { "iF", "@frame.inner", "TS select frame inner" },
+      { "an", "@number.outer", "TS select number" },
+      { "in", "@number.inner", "TS select number" },
+      { "aX", "@regex.outer", "TS select regex outer" },
+      { "iX", "@regex.inner", "TS select regex inner" },
+      { "ar", "@return.outer", "TS select return outer" },
+      { "ir", "@return.inner", "TS select return inner" },
+      { "as", "@statement.outer", "TS select statement" },
+      { "ns", "@scopename.inner", "TS select scope name" },
+    }) do
+      local lhs, capture, desc = unpack(spec)
       map({ "x", "o" }, lhs, function()
         select.select_textobject(capture, "textobjects")
       end, { desc = desc })
     end
-
-    map_sel("af", "@function.outer", "TS select function outer")
-    map_sel("if", "@function.inner", "TS select function inner")
-    map_sel("ac", "@class.outer", "TS select class outer")
-    map_sel("ic", "@class.inner", "TS select class inner")
-    map_sel("aC", "@call.outer", "TS select call outer")
-    map_sel("iC", "@call.inner", "TS select call inner")
-    map_sel("a#", "@comment.outer", "TS select comment outer")
-    map_sel("i#", "@comment.inner", "TS select comment inner")
-    map_sel("ai", "@conditional.outer", "TS select conditional outer")
-    map_sel("ii", "@conditional.outer", "TS select conditional outer")
-    map_sel("al", "@loop.outer", "TS select loop outer")
-    map_sel("il", "@loop.inner", "TS select loop inner")
-    map_sel("aP", "@parameter.outer", "TS select parameter outer")
-    map_sel("iP", "@parameter.inner", "TS select parameter inner")
-    map_sel("aa", "@assignment.outer", "TS select assignment outer")
-    map_sel("ia", "@assignment.inner", "TS select assignment inner")
-    map_sel("aL", "@assignment.lhs", "TS select assignment lhs")
-    map_sel("iL", "@assignment.lhs", "TS select assignment lhs")
-    map_sel("aR", "@assignment.rhs", "TS select assignment rhs")
-    map_sel("iR", "@assignment.rhs", "TS select assignment rhs")
-    map_sel("aA", "@attribute.outer", "TS select attribute outer")
-    map_sel("iA", "@attribute.inner", "TS select attribute inner")
-    map_sel("ab", "@block.outer", "TS select block outer")
-    map_sel("ib", "@block.inner", "TS select block inner")
-    map_sel("aF", "@frame.outer", "TS select frame outer")
-    map_sel("iF", "@frame.inner", "TS select frame inner")
-    map_sel("an", "@number.outer", "TS select number")
-    map_sel("in", "@number.inner", "TS select number")
-    map_sel("aX", "@regex.outer", "TS select regex outer")
-    map_sel("iX", "@regex.inner", "TS select regex inner")
-    map_sel("ar", "@return.outer", "TS select return outer")
-    map_sel("ir", "@return.inner", "TS select return inner")
-    map_sel("as", "@statement.outer", "TS select statement")
-    map_sel("ns", "@scopename.inner", "TS select scope name")
 
     map("n", "<leader>a", function()
       swap.swap_next("@parameter.inner", "textobjects")
@@ -83,49 +84,40 @@ require("lz.n").load({
       swap.swap_previous("@parameter.inner", "textobjects")
     end, { desc = "TS swap parameter with previous" })
 
-    local function map_move(lhs, method, capture, desc)
+    for _, spec in ipairs({
+      { "]m", "goto_next_start", "@function.outer", "TS next function start" },
+      {
+        "]P",
+        "goto_next_start",
+        "@parameter.outer",
+        "TS next parameter start",
+      },
+      { "]M", "goto_next_end", "@function.outer", "TS next function end" },
+      { "]p", "goto_next_end", "@parameter.outer", "TS next parameter end" },
+      {
+        "[m",
+        "goto_previous_start",
+        "@function.outer",
+        "TS prev function start",
+      },
+      {
+        "[P",
+        "goto_previous_start",
+        "@parameter.outer",
+        "TS prev parameter start",
+      },
+      { "[M", "goto_previous_end", "@function.outer", "TS prev function end" },
+      {
+        "[p",
+        "goto_previous_end",
+        "@parameter.outer",
+        "TS prev parameter end",
+      },
+    }) do
+      local lhs, method, capture, desc = unpack(spec)
       map({ "n", "x", "o" }, lhs, function()
         move[method](capture, "textobjects")
       end, { desc = desc })
     end
-
-    map_move(
-      "]m",
-      "goto_next_start",
-      "@function.outer",
-      "TS next function start"
-    )
-    map_move(
-      "]P",
-      "goto_next_start",
-      "@parameter.outer",
-      "TS next parameter start"
-    )
-    map_move("]M", "goto_next_end", "@function.outer", "TS next function end")
-    map_move("]p", "goto_next_end", "@parameter.outer", "TS next parameter end")
-    map_move(
-      "[m",
-      "goto_previous_start",
-      "@function.outer",
-      "TS prev function start"
-    )
-    map_move(
-      "[P",
-      "goto_previous_start",
-      "@parameter.outer",
-      "TS prev parameter start"
-    )
-    map_move(
-      "[M",
-      "goto_previous_end",
-      "@function.outer",
-      "TS prev function end"
-    )
-    map_move(
-      "[p",
-      "goto_previous_end",
-      "@parameter.outer",
-      "TS prev parameter end"
-    )
   end,
 })
