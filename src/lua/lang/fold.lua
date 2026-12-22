@@ -15,10 +15,6 @@ local function highlighted_line(bufnr, row, text)
   local order = 0
 
   highlighter.tree:for_each_tree(function(tstree, tree)
-    if not tstree then
-      return
-    end
-
     local root = tstree:root()
     local root_start, _, root_end = root:range()
 
@@ -35,10 +31,9 @@ local function highlighted_line(bufnr, row, text)
     for id, node, metadata in
       query:iter_captures(root, highlighter.bufnr, row, row + 1)
     do
-      local name = query.captures[id]
       local start_row, start_col, end_row, end_col = node:range()
 
-      if name and start_row <= row and end_row >= row then
+      if start_row <= row and end_row >= row then
         -- Match get_captures_at_pos: raw node ranges, in byte coordinates.
         local first = start_row == row and math.min(start_col, #text) or 0
         local last = end_row == row and math.min(end_col, #text) or #text
@@ -51,7 +46,8 @@ local function highlighted_line(bufnr, row, text)
           end
 
           order = order + 1
-          local capture = { priority = priority, hl = "@" .. name }
+          local capture =
+            { priority = priority, hl = "@" .. query.captures[id] }
 
           -- Ending events remove the capture before the next interval.
           events[#events + 1] = { first, order, capture }
@@ -121,10 +117,9 @@ local function foldtext()
   line = line:gsub("%s+$", "")
 
   local chunks = highlighted_line(bufnr, row, line)
-  local lines = vim.v.foldend - vim.v.foldstart + 1
 
   chunks[#chunks + 1] = {
-    ("  … %d lines …"):format(lines),
+    ("  … %d lines …"):format(vim.v.foldend - vim.v.foldstart + 1),
     "Comment",
   }
 
@@ -134,21 +129,6 @@ local function foldtext()
   end
 
   return chunks
-end
-
-local function query_for(lang)
-  local path = vim.api.nvim_get_runtime_file(
-    ("queries/%s/fold.scm"):format(lang),
-    false
-  )[1]
-
-  assert(path, ("no method-folds query for %s"):format(lang))
-
-  local file = assert(io.open(path, "r"))
-  local query = file:read("*a")
-  file:close()
-
-  return query
 end
 
 local registered_languages = {}
@@ -181,11 +161,16 @@ function M.setup()
 end
 
 function M.enable()
-  local ft = vim.bo.filetype
-  local lang = vim.treesitter.language.get_lang(ft) or ft
+  local lang = vim.treesitter.language.get_lang(vim.bo.filetype)
 
   if not registered_languages[lang] then
-    vim.treesitter.query.set(lang, "folds", query_for(lang))
+    local path = vim.api.nvim_get_runtime_file(
+      ("queries/%s/fold.scm"):format(lang),
+      false
+    )[1]
+
+    assert(path, ("no method-folds query for %s"):format(lang))
+    vim.treesitter.query.set(lang, "folds", vim.fn.readblob(path))
     registered_languages[lang] = true
   end
 
