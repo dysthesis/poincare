@@ -2,59 +2,29 @@ local M = {}
 
 local state_dir = vim.fs.joinpath(vim.fn.stdpath("state"), "pins")
 
--- Project root -> pinned paths.
-local projects = {}
-
-local function current_path()
-  local path = vim.api.nvim_buf_get_name(0)
-
-  if path == "" then
-    return nil
-  end
-
-  return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
-end
-
-local function project()
-  local root = vim.fs.root(0, ".git") or vim.fn.getcwd()
-
-  return vim.fs.normalize(vim.fn.fnamemodify(root, ":p"))
-end
-
 local function within(root, path)
-  return type(path) == "string"
-    and path:sub(1, 1) == "/"
-    and (root == "/" or path == root or vim.startswith(path, root .. "/"))
+  return root == "/" or path == root or vim.startswith(path, root .. "/")
 end
 
-local function state_file(root)
-  local hash = vim.fn.sha256(root)
-
-  return vim.fs.joinpath(state_dir, hash .. ".json")
-end
-
-local function save(root, pinned)
+local function save(file, pinned)
   vim.fn.mkdir(state_dir, "p")
-
-  vim.fn.writefile({
-    vim.json.encode(pinned),
-  }, state_file(root))
+  vim.fn.writefile({ vim.json.encode(pinned) }, file)
 end
-local function load(root)
-  if projects[root] then
-    return projects[root]
+
+-- The state file is the only store: it is read on every operation, so pins
+-- changed by another Neovim instance are seen rather than overwritten.
+---@return string root, string file, string[] pinned
+local function current()
+  local root = vim.fs.root(0, ".git") or vim.fn.getcwd()
+  root = vim.fs.normalize(vim.fn.fnamemodify(root, ":p"))
+  local file = vim.fs.joinpath(state_dir, vim.fn.sha256(root) .. ".json")
+
+  if vim.fn.filereadable(file) == 0 then
+    return root, file, {}
   end
 
-  local path = state_file(root)
-
-  if vim.fn.filereadable(path) == 0 then
-    projects[root] = {}
-    return projects[root]
-  end
-
-  local text = table.concat(vim.fn.readfile(path), "\n")
-  local ok, value = pcall(vim.json.decode, text)
-
+  local ok, value =
+    pcall(vim.json.decode, table.concat(vim.fn.readfile(file), "\n"))
   if not ok or type(value) ~= "table" then
     value = {}
   end
@@ -75,26 +45,19 @@ local function load(root)
   end
   if changed then
     -- Migrate old external pins without deleting the state file or local pins.
-    save(root, pinned)
+    save(file, pinned)
   end
-  projects[root] = pinned
-  return pinned
-end
-
-local function current()
-  local root = project()
-
-  return root, load(root)
+  return root, file, pinned
 end
 
 function M.toggle()
-  local path = current_path()
-
-  if not path then
+  local path = vim.api.nvim_buf_get_name(0)
+  if path == "" then
     return
   end
+  path = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
 
-  local root, pinned = current()
+  local root, file, pinned = current()
   if not within(root, path) then
     return
   end
@@ -102,19 +65,19 @@ function M.toggle()
   for i, pinned_path in ipairs(pinned) do
     if pinned_path == path then
       table.remove(pinned, i)
-      save(root, pinned)
+      save(file, pinned)
       return
     end
   end
 
   if #pinned < 10 then
     pinned[#pinned + 1] = path
-    save(root, pinned)
+    save(file, pinned)
   end
 end
 
 function M.select(i)
-  local _, pinned = current()
+  local _, _, pinned = current()
   local path = pinned[i]
 
   if path then
@@ -123,7 +86,7 @@ function M.select(i)
 end
 
 function M.show()
-  local _, pinned = current()
+  local _, _, pinned = current()
 
   if #pinned == 0 then
     vim.notify("No pinned buffers")
