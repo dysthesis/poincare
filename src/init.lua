@@ -7,18 +7,14 @@ vim.opt.runtimepath:append(
 )
 
 local o, g = vim.o, vim.g
-vim.schedule(function() end)
-
 o.pumheight = 10 -- max height of completion menu
-o.tabstop = 2
 g.mapleader = " "
 g.maplocalleader = "\r"
 
 -- remove netrw banner for cleaner looking
-vim.g.netrw_banner = 0
+g.netrw_banner = 0
 
 o.clipboard = "unnamedplus"
-o.shiftwidth = 2
 o.cursorline = true -- enable cursor line
 o.termguicolors = true -- enable rgb colors
 o.confirm = true -- show dialog for unsaved file(s) before quit
