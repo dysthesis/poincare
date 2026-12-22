@@ -1,4 +1,4 @@
--- M.based on https://jacobnscott.com/posts/nvim-statusline/
+-- Based on https://jacobnscott.com/posts/nvim-statusline/
 local M = {}
 
 local vc = require("ui.statusline.vc")
@@ -93,18 +93,12 @@ local function name()
   return table.concat(result)
 end
 
-local severity_groups = {
-  [severity.ERROR] = "Error",
-  [severity.WARN] = "Warn",
-  [severity.INFO] = "Info",
-  [severity.HINT] = "Hint",
-}
-
-local diagnostic_icons = {
-  [severity.ERROR] = "",
-  [severity.WARN] = "",
-  [severity.INFO] = "",
-  [severity.HINT] = "󰌵",
+-- Highlight group suffix and icon per severity.
+local diagnostic_signs = {
+  [severity.ERROR] = { "Error", "" },
+  [severity.WARN] = { "Warn", "" },
+  [severity.INFO] = { "Info", "" },
+  [severity.HINT] = { "Hint", "󰌵" },
 }
 
 -- Attached LSP client names, then non-zero diagnostic counts by severity.
@@ -124,9 +118,10 @@ function M.diagnostic()
   for level = severity.ERROR, severity.HINT do
     local count = counts[level] or 0
     if count > 0 then
+      local sign = diagnostic_signs[level]
       result[#result + 1] = ("%%#StatusLine%s#%s %d"):format(
-        severity_groups[level],
-        diagnostic_icons[level],
+        sign[1],
+        sign[2],
         count
       )
     end
