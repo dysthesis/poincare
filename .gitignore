@@ -5,3 +5,4 @@ __pycache__/
 .selene/
 .luacov*
 flsproject.fnl
+.stylua.toml
