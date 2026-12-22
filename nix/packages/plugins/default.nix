@@ -3,46 +3,29 @@
   lib,
   ...
 }: let
-  inherit
-    (lib)
-    mapAttrs'
-    mapAttrs
-    ;
+  sources = removeAttrs (import ./npins) ["__functor"];
 
-  inherit
-    (lib.attrsets)
-    removeAttrs
-    ;
-
-  mkPlugin = {
-    pkgs,
-    src,
-    pname,
-    version ? src.lastModifiedDate,
-  }:
+  build = name: src:
     pkgs.vimUtils.buildVimPlugin {
-      inherit pname src version;
+      pname = lib.replaceStrings ["."] ["-"] name;
+      version = src.revision;
+      inherit src;
     };
 
-  npins = removeAttrs (import ./npins) ["__functor"];
-  buildOne = pname: src: let
-    plugin = mkPlugin {
-      inherit pkgs src pname;
-      version = src.revision;
-    };
+  plugins = lib.mapAttrs' (name: src: let
+    plugin = build name src;
   in
-    # TODO: Figure out a better way to handle this edge case
-    if pname == "minimal-nvim"
-    then
-      plugin.overrideAttrs (old: {
-        postPatch =
-          (old.postPatch or "")
-          + ''
-            rm -f after/queries/lean/highlights.scm
-          '';
-      })
-    else plugin;
+    lib.nameValuePair plugin.pname plugin)
+  sources;
 in
-  npins
-  |> mapAttrs' (k: lib.nameValuePair (k |> lib.replaceStrings ["."] ["-"]))
-  |> mapAttrs buildOne
+  plugins
+  // {
+    # Use the Lean grammar's own highlights, not minimal.nvim's override.
+    minimal-nvim = plugins.minimal-nvim.overrideAttrs (old: {
+      postPatch =
+        (old.postPatch or "")
+        + ''
+          rm -f after/queries/lean/highlights.scm
+        '';
+    });
+  }
