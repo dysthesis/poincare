@@ -5,48 +5,45 @@
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("git_blame")
--- { key, buf, win, row, process }: the only blame that may still render.
-local request
+-- The only blame that may still render, and the process it is waiting on.
+local request, process
 
 -- Everything that invalidates a blame: window, buffer, line, name and text.
-local function current_key()
+local function snapshot()
   local buf = vim.api.nvim_get_current_buf()
   local path = vim.api.nvim_buf_get_name(buf)
   if path == "" or vim.bo[buf].buftype ~= "" then
     return
   end
   local win = vim.api.nvim_get_current_win()
-  return table.concat({
-    buf,
-    win,
-    vim.api.nvim_win_get_cursor(win)[1],
-    vim.api.nvim_buf_get_changedtick(buf),
-    path,
-  }, "\0")
+  return {
+    buf = buf,
+    win = win,
+    row = vim.api.nvim_win_get_cursor(win)[1],
+    tick = vim.api.nvim_buf_get_changedtick(buf),
+    path = path,
+  }
 end
 
 local function is_current(current)
-  return current ~= nil and request == current and current_key() == current.key
+  return request ~= nil
+    and current == request
+    and vim.deep_equal(current, snapshot())
 end
 
 local function clear()
   local previous = request
   request = nil
-  if not previous then
-    return
+  if process and not process:is_closing() then
+    process:kill(15)
   end
-  if previous.process and not previous.process:is_closing() then
-    previous.process:kill(15)
-  end
-  if vim.api.nvim_buf_is_valid(previous.buf) then
+  process = nil
+  if previous and vim.api.nvim_buf_is_valid(previous.buf) then
     vim.api.nvim_buf_clear_namespace(previous.buf, ns, 0, -1)
   end
 end
 
 local function render(current, text)
-  if not is_current(current) then
-    return
-  end
   -- A buffer can be visible in several splits; only decorate this one.
   vim.api.nvim__ns_set(ns, { wins = { current.win } })
   vim.api.nvim_buf_set_extmark(current.buf, ns, current.row - 1, 0, {
@@ -57,11 +54,11 @@ local function render(current, text)
   })
 end
 
--- Starts a process owned by `current`; `on_stdout` runs only while it is
--- still current and the process succeeded.
+-- Starts the process of `current`, which must be current; `on_stdout` runs
+-- only while it is still current and the process succeeded.
 local function run(current, cmd, opts, on_stdout)
   opts.text = true
-  local started, process = pcall(vim.system, cmd, opts, function(result)
+  local started, started_process = pcall(vim.system, cmd, opts, function(result)
     vim.schedule(function()
       if result.code == 0 and is_current(current) then
         on_stdout(result.stdout or "")
@@ -69,7 +66,7 @@ local function run(current, cmd, opts, on_stdout)
     end)
   end)
   if started then
-    current.process = process
+    process = started_process
   end
 end
 
@@ -129,19 +126,12 @@ end
 
 function M.blame_line()
   clear()
-  local key = current_key()
-  if not key then
+  local current = snapshot()
+  if not current then
     return
   end
-  local buf = vim.api.nvim_get_current_buf()
-  local win = vim.api.nvim_get_current_win()
-  local current = {
-    key = key,
-    buf = buf,
-    win = win,
-    row = vim.api.nvim_win_get_cursor(win)[1],
-  }
   request = current
+  local buf = current.buf
 
   -- Superseded timers fire harmlessly: is_current rejects them.
   vim.defer_fn(function()
@@ -160,20 +150,24 @@ function M.blame_line()
     end
 
     -- Blame the buffer snapshot, not the possibly older file on disk.
-    local path = vim.api.nvim_buf_get_name(buf)
-    run(current, {
-      "git",
-      "blame",
-      "--porcelain",
-      "--contents",
-      "-",
-      "-L",
-      current.row .. ",+1",
-      "--",
-      vim.fs.basename(path),
-    }, { cwd = vim.fs.dirname(path), stdin = contents }, function(stdout)
-      lookup(current, stdout)
-    end)
+    run(
+      current,
+      {
+        "git",
+        "blame",
+        "--porcelain",
+        "--contents",
+        "-",
+        "-L",
+        current.row .. ",+1",
+        "--",
+        vim.fs.basename(current.path),
+      },
+      { cwd = vim.fs.dirname(current.path), stdin = contents },
+      function(stdout)
+        lookup(current, stdout)
+      end
+    )
   end, 150)
 end
 
