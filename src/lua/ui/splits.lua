@@ -2,14 +2,30 @@ local M = {}
 
 local resize_step = 3
 
-local directions = {
+local tmux_flags = {
   h = "L",
   j = "D",
   k = "U",
   l = "R",
 }
 
-local nested = false
+-- Each axis names its edge directions, :resize command and
+-- the nvim_win_get_position() index that moves along it,
+-- and the neighbour that takes a misapplied resize.
+local horizontal = {
+  first = "h",
+  last = "l",
+  command = "vertical resize",
+  coordinate = 2,
+  neighbour = "l",
+}
+local vertical = {
+  first = "k",
+  last = "j",
+  command = "resize",
+  coordinate = 1,
+  neighbour = "k",
+}
 
 local function tmux(args)
   if not vim.env.TMUX then
@@ -23,51 +39,77 @@ local function at_edge(direction)
   return vim.fn.winnr() == vim.fn.winnr(direction)
 end
 
-local function position(start, finish)
-  if at_edge(start) then
+local function position(axis)
+  if at_edge(axis.first) then
     return "start"
   end
 
-  if at_edge(finish) then
+  if at_edge(axis.last) then
     return "last"
   end
 
   return "middle"
 end
 
-local function resize(command, sign, amount)
-  vim.cmd(("%s %s%d"):format(command, sign, amount))
+local function move(direction)
+  local current = vim.api.nvim_get_current_win()
+
+  vim.cmd("wincmd " .. direction)
+
+  if vim.api.nvim_get_current_win() == current then
+    tmux({
+      "select-pane",
+      "-" .. tmux_flags[direction],
+    })
+  end
 end
 
-local function resize_horizontal(direction, amount)
-  -- No vertical separator exists inside Neovim.
-  if at_edge("h") and at_edge("l") then
+local function resize(direction)
+  local amount = resize_step * vim.v.count1
+  local axis = (direction == "h" or direction == "l") and horizontal or vertical
+
+  local function run(sign)
+    vim.cmd(("%s %s%d"):format(axis.command, sign, amount))
+  end
+
+  -- No separator exists along this axis inside Neovim.
+  if at_edge(axis.first) and at_edge(axis.last) then
     tmux({
       "resize-pane",
-      "-" .. directions[direction],
+      "-" .. tmux_flags[direction],
       tostring(amount),
     })
     return
   end
 
-  local pos = position("h", "l")
+  local pos = position(axis)
 
-  local sign
-  if pos == "last" then
-    sign = direction == "l" and "-" or "+"
-  else
-    sign = direction == "l" and "+" or "-"
-  end
+  -- Move the separator towards `direction`: the last window
+  -- owns the separator before it, the others the one after.
+  local sign = ((direction == axis.last) ~= (pos == "last")) and "+" or "-"
 
-  local before = vim.api.nvim_win_get_position(0)[2]
+  local before = vim.api.nvim_win_get_position(0)[axis.coordinate]
 
-  resize("vertical resize", sign, amount)
+  run(sign)
 
   if pos ~= "middle" then
     return
   end
 
-  local after = vim.api.nvim_win_get_position(0)[2]
+  local after = vim.api.nvim_win_get_position(0)[axis.coordinate]
+
+  -- Neovim has a slightly awkward bottom-edge case when
+  -- resizing stacked middle windows.
+  if axis == vertical and at_edge("j") then
+    local inverse = sign == "+" and "-" or "+"
+
+    run(inverse)
+
+    vim.cmd("wincmd j")
+    run(inverse)
+
+    return
+  end
 
   local correction
   if sign == "-" and after > before then
@@ -81,96 +123,12 @@ local function resize_horizontal(direction, amount)
   end
 
   -- Neovim moved the wrong separator. Undo the change
-  -- and apply it through the window to the right.
-  resize("vertical resize", correction, amount)
+  -- and apply it through the neighbouring window.
+  run(correction)
 
-  vim.cmd("wincmd l")
-  resize("vertical resize", correction, amount)
-  vim.cmd("wincmd h")
-end
-
-local function resize_vertical(direction, amount)
-  -- No horizontal separator exists inside Neovim.
-  if at_edge("k") and at_edge("j") then
-    tmux({
-      "resize-pane",
-      "-" .. directions[direction],
-      tostring(amount),
-    })
-    return
-  end
-
-  local pos = position("k", "j")
-
-  local sign
-  if pos == "last" then
-    sign = direction == "j" and "-" or "+"
-  else
-    sign = direction == "j" and "+" or "-"
-  end
-
-  local before = vim.api.nvim_win_get_position(0)[1]
-
-  resize("resize", sign, amount)
-
-  if pos ~= "middle" then
-    return
-  end
-
-  local after = vim.api.nvim_win_get_position(0)[1]
-
-  -- Neovim has a slightly awkward bottom-edge case when
-  -- resizing stacked middle windows.
-  if at_edge("j") then
-    local inverse = sign == "+" and "-" or "+"
-
-    resize("resize", inverse, amount)
-
-    vim.cmd("wincmd j")
-    resize("resize", inverse, amount)
-
-    return
-  end
-
-  local correction
-  if sign == "-" and after > before then
-    correction = "+"
-  elseif sign == "+" and after < before then
-    correction = "-"
-  end
-
-  if not correction then
-    return
-  end
-
-  resize("resize", correction, amount)
-
-  vim.cmd("wincmd k")
-  resize("resize", correction, amount)
-  vim.cmd("wincmd j")
-end
-
-function M.move(direction)
-  local current = vim.api.nvim_get_current_win()
-
-  vim.cmd("wincmd " .. direction)
-
-  if vim.api.nvim_get_current_win() == current then
-    tmux({
-      "select-pane",
-      "-" .. directions[direction],
-    })
-  end
-end
-
-function M.resize(direction, amount)
-  amount = (amount or resize_step) * vim.v.count1
-
-  if direction == "h" or direction == "l" then
-    resize_horizontal(direction, amount)
-  else
-    resize_vertical(direction, amount)
-  end
+  vim.cmd("wincmd " .. axis.neighbour)
+  run(correction)
+  vim.cmd("wincmd p")
 end
 
 local function setup_tmux()
@@ -180,8 +138,8 @@ local function setup_tmux()
     return
   end
 
-  -- Preserve @pane-is-vim when this Neovim is nested
-  -- inside another Neovim instance.
+  -- Leave @pane-is-vim to the outer instance when this
+  -- Neovim is nested inside another Neovim.
   local value = vim.fn.system({
     "tmux",
     "show-options",
@@ -190,37 +148,25 @@ local function setup_tmux()
     "@pane-is-vim",
   })
 
-  nested = tonumber(vim.trim(value)) == 1
-
-  local function mark_active()
-    if not nested then
-      tmux({
-        "set-option",
-        "-pt",
-        pane,
-        "@pane-is-vim",
-        "1",
-      })
-    end
+  if tonumber(vim.trim(value)) == 1 then
+    return
   end
-  mark_active()
+
+  local function mark(active)
+    tmux({ "set-option", "-pt", pane, "@pane-is-vim", active and "1" or "0" })
+  end
+  mark(true)
 
   vim.api.nvim_create_autocmd({ "VimSuspend", "VimLeavePre" }, {
     callback = function()
-      if not nested then
-        tmux({
-          "set-option",
-          "-pt",
-          pane,
-          "@pane-is-vim",
-          "0",
-        })
-      end
+      mark(false)
     end,
   })
 
   vim.api.nvim_create_autocmd("VimResume", {
-    callback = mark_active,
+    callback = function()
+      mark(true)
+    end,
   })
 end
 
@@ -229,11 +175,11 @@ function M.setup()
 
   for _, direction in ipairs({ "h", "j", "k", "l" }) do
     vim.keymap.set("n", "<C-" .. direction .. ">", function()
-      M.move(direction)
+      move(direction)
     end)
 
     vim.keymap.set("n", "<M-" .. direction .. ">", function()
-      M.resize(direction)
+      resize(direction)
     end)
   end
 end
