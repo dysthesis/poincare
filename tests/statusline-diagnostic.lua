@@ -154,15 +154,16 @@ end
 
 T["customizing one specification leaves sibling highlight policies independent"] = function()
   source_highlights()
-  local component = dofile(root .. "/src/lua/ui/statusline/diagnostic.lua")
-  component.hl_groups.Error.fg.group = "Conceal"
-  component.hl_groups.Error.bg.group = "DiagnosticHint"
-  component.hl_groups.Error.bg.attr = "fg"
-  require("ui.statusline").set_section_hl({ component })
+  local statusline = require("ui.statusline")
+  local original = statusline.hl_sources.Error
+  statusline.hl_sources.Error = { "Conceal" }
+  local ok, err = pcall(statusline.set_hl_groups)
+  statusline.hl_sources.Error = original
+  assert(ok, err)
   local error_hl =
     vim.api.nvim_get_hl(0, { name = "StatusLineError", link = false })
   equal(error_hl.fg, 0x234567)
-  equal(error_hl.bg, 0x6789ab)
+  equal(error_hl.bg, 0x123456)
   for suffix, fg in pairs({
     Warn = 0x456789,
     Info = 0x56789a,

@@ -9,20 +9,6 @@ local severity_groups = {
   [severity.HINT] = "Hint",
 }
 
-M.hl_groups = {
-  Lsp = {
-    fg = { group = "Conceal", attr = "fg" },
-    bg = { group = "StatusLine", attr = "bg" },
-  },
-}
-
-for _, group in pairs(severity_groups) do
-  M.hl_groups[group] = {
-    fg = { group = "Diagnostic" .. group, attr = "fg" },
-    bg = { group = "StatusLine", attr = "bg" },
-  }
-end
-
 local diagnostic_icons = {
   [severity.ERROR] = "",
   [severity.WARN] = "",

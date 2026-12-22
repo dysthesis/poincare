@@ -1,14 +1,6 @@
 -- M.based on https://jacobnscott.com/posts/nvim-statusline/
 local M = {}
 
-function M.hl(group)
-  return vim.api.nvim_get_hl(0, {
-    name = group,
-    link = false,
-    create = false,
-  })
-end
-
 local mode = require("ui.statusline.mode")
 local name_component = require("ui.statusline.name")
 local ft = require("ui.statusline.ft")
@@ -16,24 +8,6 @@ local pos = require("ui.statusline.pos")
 local diagnostics = require("ui.statusline.diagnostic")
 local project = require("ui.statusline.project")
 local vc = require("ui.statusline.vc")
-
-local function resolve(value)
-  if type(value) ~= "table" or not value.group then
-    return value
-  end
-
-  return M.hl(value.group)[value.attr]
-end
-
-local function compile(spec)
-  local result = {}
-
-  for attr, value in pairs(spec) do
-    result[attr] = resolve(value)
-  end
-
-  return result
-end
 
 M.left_components = {
   mode,
@@ -49,22 +23,41 @@ M.right_components = {
   project,
 }
 
-function M.set_section_hl(section)
-  for _, component in ipairs(section) do
-    if component.hl_groups then
-      for name, spec in pairs(component.hl_groups) do
-        local group = "StatusLine" .. name
-        local opts = compile(spec)
+-- Each group takes StatusLine's background and its source group's foreground.
+M.hl_sources = {
+  Mode = { "LineNr", bold = true },
+  Name = { "Normal" },
+  Modified = { "DiagnosticWarn" },
+  VcIcon = { "Conceal" },
+  Vc = { "Conceal" },
+  VcDirty = { "DiagnosticInfo" },
+  Lsp = { "Conceal" },
+  Error = { "DiagnosticError" },
+  Warn = { "DiagnosticWarn" },
+  Info = { "DiagnosticInfo" },
+  Hint = { "DiagnosticHint" },
+  FtIcon = { "LineNr" },
+  Ft = { "Normal" },
+  PosIcon = { "LineNr" },
+  Pos = { "Normal" },
+  ProjectIcon = { "LineNr" },
+  Project = { "Normal" },
+}
 
-        vim.api.nvim_set_hl(0, group, opts)
-      end
-    end
-  end
+local function resolved(group)
+  return vim.api.nvim_get_hl(0, { name = group, link = false, create = false })
 end
 
 function M.set_hl_groups()
-  M.set_section_hl(M.left_components)
-  M.set_section_hl(M.right_components)
+  local bg = resolved("StatusLine").bg
+  for name, source in pairs(M.hl_sources) do
+    vim.api.nvim_set_hl(0, "StatusLine" .. name, {
+      fg = resolved(source[1]).fg,
+      bg = bg,
+      bold = source.bold,
+    })
+  end
+  vim.api.nvim_set_hl(0, "StatusLineReadonly", { link = "StatusLine" })
 end
 
 M.set_hl_groups()

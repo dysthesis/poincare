@@ -1,23 +1,6 @@
 local M = {}
 local literal = require("ui.statusline.text")
 
-M.hl_groups = {
-  VcIcon = {
-    fg = { group = "Conceal", attr = "fg" },
-    bg = { group = "StatusLine", attr = "bg" },
-  },
-
-  Vc = {
-    fg = { group = "Conceal", attr = "fg" },
-    bg = { group = "StatusLine", attr = "bg" },
-  },
-
-  VcDirty = {
-    fg = { group = "DiagnosticInfo", attr = "fg" },
-    bg = { group = "StatusLine", attr = "bg" },
-  },
-}
-
 local state = {}
 local roots = {}
 
