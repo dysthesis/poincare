@@ -15,13 +15,6 @@ local function highlighted_line(bufnr, row, text)
   local order = 0
 
   highlighter.tree:for_each_tree(function(tstree, tree)
-    local root = tstree:root()
-    local root_start, _, root_end = root:range()
-
-    if root_start > row or root_end < row then
-      return
-    end
-
     local query = highlighter:get_query(tree:lang()):query()
 
     if not query then
@@ -29,7 +22,7 @@ local function highlighted_line(bufnr, row, text)
     end
 
     for id, node, metadata in
-      query:iter_captures(root, highlighter.bufnr, row, row + 1)
+      query:iter_captures(tstree:root(), highlighter.bufnr, row, row + 1)
     do
       local start_row, start_col, end_row, end_col = node:range()
 
