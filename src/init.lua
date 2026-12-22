@@ -29,7 +29,7 @@ o.undofile = true -- enable persistent undo
 o.undolevels = 10000 -- 10x more undo levels
 
 o.list = true -- use special characters to represent things like tabs or trailing spaces
-o.listchars = { -- NOTE: using `vim.opt` instead of `vim.o` to pass rich object
+o.listchars = {
   tab = "▏ ",
   trail = "·",
   extends = "»",
