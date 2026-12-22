@@ -189,12 +189,11 @@ function M.enable()
     registered_languages[lang] = true
   end
 
-  vim.b.lang_fold = true
-  apply()
-  local undo = require("lib.ftplugin").undo
+  local ftplugin = require("lib.ftplugin")
 
-  undo("unlet! b:lang_fold")
-  undo(
+  ftplugin.set("lang_fold", true)
+  apply()
+  ftplugin.undo(
     "setlocal foldenable< foldmethod< foldexpr< foldtext< foldcolumn< fillchars<"
   )
 end

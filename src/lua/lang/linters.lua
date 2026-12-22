@@ -1,5 +1,7 @@
 local M = {}
 
+-- Checked per run, not in use(): linter definitions (and so their
+-- executables) live in nvim-lint, which loads lazily after FileType.
 local function available(linter)
   local cmd = linter.cmd
 
@@ -93,21 +95,14 @@ end
 
 ---@param spec string|string[]
 function M.use(spec)
-  if type(spec) == "string" then
-    spec = { spec }
-  else
-    assert(
-      type(spec) == "table" and vim.islist(spec),
-      "linters must be a string or list"
-    )
-  end
+  local ftplugin = require("lib.ftplugin")
+  local names = ftplugin.list(spec, "linters")
 
-  for _, name in ipairs(spec) do
+  for _, name in ipairs(names) do
     assert(type(name) == "string", "linter must be a name")
   end
 
-  vim.b.lang_linters = spec
-  require("lib.ftplugin").undo("unlet! b:lang_linters")
+  ftplugin.set("lang_linters", names)
 end
 
 return M

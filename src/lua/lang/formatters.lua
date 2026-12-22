@@ -302,18 +302,9 @@ end
 ---@param spec FormatterSpec
 ---@return FormatterArgv? selected
 local function compile(spec)
-  if type(spec) == "string" then
-    spec = { spec }
-  else
-    assert(
-      type(spec) == "table" and vim.islist(spec),
-      "formatters must be a string or list"
-    )
-  end
-
   local selected
 
-  for _, entry in ipairs(spec) do
+  for _, entry in ipairs(require("lib.ftplugin").list(spec, "formatters")) do
     local argv = compile_entry(entry)
 
     if not selected and vim.fn.executable(argv[1]) == 1 then
@@ -327,8 +318,7 @@ end
 ---Select a formatter for the current buffer.
 ---@param spec FormatterSpec
 function M.use(spec)
-  vim.b.lang_formatter = compile(spec)
-  require("lib.ftplugin").undo("unlet! b:lang_formatter")
+  require("lib.ftplugin").set("lang_formatter", compile(spec))
 end
 
 return M
