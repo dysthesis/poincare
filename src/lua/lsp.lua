@@ -2,8 +2,7 @@
 -- any and all servers and languages. For language-specific behaviour, see
 -- the server list in `lua/lang/init.lua` and the policies in `after/ftplugin/`.
 
-local autocmd = vim.api.nvim_create_autocmd
-autocmd("LspAttach", {
+vim.api.nvim_create_autocmd("LspAttach", {
   desc = "LSP actions",
   callback = function(event)
     local bufnr = event.buf
@@ -15,9 +14,7 @@ autocmd("LspAttach", {
 
     -- Pressing "K" while hovering over a symbol opens the hover menu for that
     -- symbol.
-    map("n", "K", function()
-      vim.lsp.buf.hover({ focusable = true })
-    end, opts)
+    map("n", "K", vim.lsp.buf.hover, opts)
 
     map("n", "gd", vim.lsp.buf.definition, opts)
     map(

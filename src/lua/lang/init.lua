@@ -1,14 +1,8 @@
 local M = {}
 
 function M.setup()
-  local diagnostic_text = {
-    spacing = 2,
-    source = "if_many",
-    virt_text_pos = "eol",
-  }
-
   vim.diagnostic.config({
-    virtual_text = diagnostic_text,
+    virtual_text = { spacing = 2, source = "if_many", virt_text_pos = "eol" },
   })
 
   local diagnostics_active = true
