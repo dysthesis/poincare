@@ -1,27 +1,13 @@
 -- M.based on https://jacobnscott.com/posts/nvim-statusline/
 local M = {}
 
-local mode = require("ui.statusline.mode")
-local name_component = require("ui.statusline.name")
-local ft = require("ui.statusline.ft")
-local pos = require("ui.statusline.pos")
-local diagnostics = require("ui.statusline.diagnostic")
-local project = require("ui.statusline.project")
 local vc = require("ui.statusline.vc")
+local severity = vim.diagnostic.severity
 
-M.left_components = {
-  mode,
-  name_component,
-  vc,
-}
-
-M.right_components = {
-
-  diagnostics,
-  ft,
-  pos,
-  project,
-}
+-- Statusline directives are authored here; buffer data is literal.
+local function literal(value)
+  return (value:gsub("%%", "%%%%"))
+end
 
 -- Each group takes StatusLine's background and its source group's foreground.
 M.hl_sources = {
@@ -68,33 +54,189 @@ vim.api.nvim_create_autocmd("ColorScheme", {
   callback = M.set_hl_groups,
 })
 
-M.sep = " "
+local mode_labels = {
+  ["n"] = "NOR",
+  ["no"] = "OP-PENDING",
+  ["nov"] = "OP-PENDING",
+  ["noV"] = "OP-PENDING",
+  ["no\22"] = "OP-PENDING",
+  ["niI"] = "NOR",
+  ["niR"] = "NOR",
+  ["niV"] = "NOR",
+  ["nt"] = "NOR",
+  ["ntT"] = "NOR",
+  ["v"] = "VIS",
+  ["vs"] = "VIS",
+  ["V"] = "V-LINE",
+  ["Vs"] = "V-LINE",
+  ["\22"] = "V-BLOCK",
+  ["\22s"] = "V-BLOCK",
+  ["s"] = "SELECT",
+  ["S"] = "S-LINE",
+  ["\19"] = "S-BLOCK",
+  ["i"] = "INS",
+  ["ic"] = "INS",
+  ["ix"] = "INS",
+  ["R"] = "REP",
+  ["Rc"] = "REP",
+  ["Rx"] = "REP",
+  ["Rv"] = "V-REP",
+  ["Rvc"] = "V-REP",
+  ["Rvx"] = "V-REP",
+  ["c"] = "CMD",
+  ["cv"] = "EX",
+  ["ce"] = "EX",
+  ["r"] = "REP",
+  ["rm"] = "MORE",
+  ["r?"] = "CONF",
+  ["!"] = "SH",
+  ["t"] = "TER",
+}
 
-function M.push_section(modeline, section)
-  for idx, component in ipairs(section) do
-    if idx ~= 1 then
-      table.insert(modeline, M.sep)
-    end
+local function mode()
+  return "%#StatusLineMode#" .. (mode_labels[vim.fn.mode()] or "")
+end
 
-    table.insert(modeline, component.component())
+local function name()
+  local path = vim.api.nvim_buf_get_name(0)
+  local result = {
+    "%#StatusLineName#",
+    literal(path == "" and "[No Name]" or vim.fs.basename(path)),
+  }
+
+  if vim.bo.modified then
+    result[#result + 1] = "%#StatusLineModified# ●"
   end
+
+  if vim.bo.readonly then
+    result[#result + 1] = "%#StatusLineReadonly# "
+  end
+
+  return table.concat(result)
+end
+
+local severity_groups = {
+  [severity.ERROR] = "Error",
+  [severity.WARN] = "Warn",
+  [severity.INFO] = "Info",
+  [severity.HINT] = "Hint",
+}
+
+local diagnostic_icons = {
+  [severity.ERROR] = "",
+  [severity.WARN] = "",
+  [severity.INFO] = "",
+  [severity.HINT] = "󰌵",
+}
+
+-- Attached LSP client names, then non-zero diagnostic counts by severity.
+function M.diagnostic()
+  local result = {}
+
+  local names = {}
+  for _, client in ipairs(vim.lsp.get_clients({ bufnr = 0 })) do
+    names[#names + 1] = client.name
+  end
+  if #names > 0 then
+    table.sort(names)
+    result[1] = "%#StatusLineLsp# " .. literal(table.concat(names, ","))
+  end
+
+  local counts = vim.diagnostic.count(0)
+  for level = severity.ERROR, severity.HINT do
+    local count = counts[level] or 0
+    if count > 0 then
+      result[#result + 1] = ("%%#StatusLine%s#%s %d"):format(
+        severity_groups[level],
+        diagnostic_icons[level],
+        count
+      )
+    end
+  end
+
+  return table.concat(result, " ")
+end
+
+local ft_icons = {
+  lua = "",
+  nix = "󱄅",
+  rust = "",
+  go = "",
+  python = "",
+  javascript = "",
+  typescript = "",
+  markdown = "",
+  json = "",
+  yaml = "",
+  toml = "",
+  sh = "",
+  bash = "",
+  zsh = "",
+  c = "",
+  cpp = "",
+  zig = "",
+  typst = "",
+}
+
+local function ft()
+  local filetype = vim.bo.filetype
+
+  if filetype == "" then
+    return ""
+  end
+
+  return table.concat({
+    "%#StatusLineFtIcon#",
+    ft_icons[filetype] or "",
+    "%#StatusLineFt# ",
+    literal(filetype),
+  })
+end
+
+local function pos()
+  local row = vim.fn.line(".")
+  local total = vim.fn.line("$")
+  local percent = total <= 1 and 100
+    or math.floor(((row - 1) / (total - 1)) * 100)
+
+  return ("%%#StatusLinePosIcon#󰍉%%#StatusLinePos# %d:%d  %d%%%%"):format(
+    row,
+    vim.fn.virtcol("."),
+    percent
+  )
+end
+
+function M.vc()
+  local status = vc.status()
+
+  if not status then
+    return ""
+  end
+
+  return "%#StatusLineVcIcon# %#StatusLineVc# "
+    .. literal(status.label)
+    .. (status.dirty and "%#StatusLineVcDirty# ±" or "")
+end
+
+local function project()
+  local root = vim.fs.root(0, { ".git", "flake.nix" })
+
+  if not root then
+    return ""
+  end
+
+  return "%#StatusLineProjectIcon#󰉋%#StatusLineProject# "
+    .. literal(vim.fs.basename(root))
 end
 
 function M.render()
-  local active = vim.fn.win_getid()
-  local status = tonumber(vim.g.actual_curwin)
-
-  if status ~= active then
+  if tonumber(vim.g.actual_curwin) ~= vim.fn.win_getid() then
     return "[INACTIVE]"
   end
 
-  local modeline = {}
-
-  M.push_section(modeline, M.left_components)
-  table.insert(modeline, "%=")
-  M.push_section(modeline, M.right_components)
-
-  return table.concat(modeline)
+  return table.concat({ mode(), name(), M.vc() }, " ")
+    .. "%="
+    .. table.concat({ M.diagnostic(), ft(), pos(), project() }, " ")
 end
 
 return M

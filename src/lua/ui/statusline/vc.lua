@@ -1,5 +1,4 @@
 local M = {}
-local literal = require("ui.statusline.text")
 
 -- Ordered: an enclosing .jj anywhere up the tree wins over a nearer .git.
 local backends = {
@@ -161,36 +160,19 @@ function M.refresh(buf)
   end
 end
 
-function M.component()
+-- The current buffer's last published status, or nil; starts the first query.
+function M.status()
   local repo = repo_of(vim.api.nvim_get_current_buf())
 
   if not repo then
-    return ""
+    return nil
   end
 
   if repo.status == nil and not repo.pending then
     query(repo)
   end
 
-  local status = repo.status
-  if not status then
-    return ""
-  end
-
-  local result = {
-    "%#StatusLineVcIcon#",
-    " ",
-    "%#StatusLineVc#",
-    " ",
-    literal(status.label),
-  }
-
-  if status.dirty then
-    result[#result + 1] = "%#StatusLineVcDirty#"
-    result[#result + 1] = " ±"
-  end
-
-  return table.concat(result)
+  return repo.status or nil
 end
 
 local group = vim.api.nvim_create_augroup("statusline_vc", {

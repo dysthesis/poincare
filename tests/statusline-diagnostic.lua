@@ -2,9 +2,6 @@
 -- restores them; the repeated assignments are deliberate.
 ---@diagnostic disable: duplicate-set-field
 local MiniTest = require("mini.test")
-local test_file = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")
-local root = vim.fs.dirname(vim.fs.dirname(test_file))
-local diagnostic = dofile(root .. "/src/lua/ui/statusline/diagnostic.lua")
 local original_count = vim.diagnostic.count
 local original_clients = vim.lsp.get_clients
 local saved_highlights
@@ -71,25 +68,25 @@ end
 T["all severity references, glyphs, counts and order"] = function()
   counts({ [1] = 2, [2] = 3, [3] = 4, [4] = 5 })
   equal(
-    diagnostic.component(),
+    require("ui.statusline").diagnostic(),
     "%#StatusLineError# 2 %#StatusLineWarn# 3 %#StatusLineInfo# 4 %#StatusLineHint#󰌵 5"
   )
 end
 
 T["zero, missing and empty counts omit segments"] = function()
   counts({ [1] = 0, [2] = 10, [4] = 0 })
-  equal(diagnostic.component(), "%#StatusLineWarn# 10")
+  equal(require("ui.statusline").diagnostic(), "%#StatusLineWarn# 10")
   counts({})
-  equal(diagnostic.component(), "")
+  equal(require("ui.statusline").diagnostic(), "")
 end
 
 T["Lsp has its own reference and sorted client names"] = function()
-  equal(diagnostic.component(), "")
+  equal(require("ui.statusline").diagnostic(), "")
   clients({ { name = "zeta" }, { name = "alpha" } })
-  equal(diagnostic.component(), "%#StatusLineLsp# alpha,zeta")
+  equal(require("ui.statusline").diagnostic(), "%#StatusLineLsp# alpha,zeta")
   counts({ [3] = 1 })
   equal(
-    diagnostic.component(),
+    require("ui.statusline").diagnostic(),
     "%#StatusLineLsp# alpha,zeta %#StatusLineInfo# 1"
   )
 end

@@ -131,7 +131,8 @@ T["renaming a buffer outside Git removes its VC status immediately"] = function(
     local vc = require("ui.statusline.vc")
     assert(
       vim.wait(3000, function()
-        return vc.component():find("rename-probe", 1, true) ~= nil
+        return require("ui.statusline").vc():find("rename-probe", 1, true)
+          ~= nil
       end, 20),
       "real Git branch did not reach the statusline"
     )
@@ -145,7 +146,10 @@ T["renaming a buffer outside Git removes its VC status immediately"] = function(
     local rendered = vim.api.nvim_eval_statusline(vim.o.statusline, {
       winid = vim.api.nvim_get_current_win(),
     }).str
-    assert(vc.component() == "", "renamed buffer retained its old VC component")
+    assert(
+      require("ui.statusline").vc() == "",
+      "renamed buffer retained its old VC component"
+    )
     assert(
       not rendered:find("rename-probe", 1, true),
       "renamed buffer still displays its old Git branch"
@@ -245,8 +249,8 @@ T["a write during an in-flight VC query eventually displays the new status"] = f
     assert(
       vim.wait(3000, function()
         return calls == 2
-          and vc.component():find("overlap-probe", 1, true) ~= nil
-          and vc.component():find(" ±", 1, true) ~= nil
+          and require("ui.statusline").vc():find("overlap-probe", 1, true) ~= nil
+          and require("ui.statusline").vc():find(" ±", 1, true) ~= nil
       end, 20),
       "coalesced write did not publish the newer dirty status"
     )
@@ -347,7 +351,7 @@ T["cached clean status survives pending refreshes and clears on terminal failure
         assert(release, "the first refresh was not held")()
       end
       assert(vim.wait(3000, function()
-        return vc.component() == ""
+        return require("ui.statusline").vc() == ""
       end, 20))
       assert(
         not rendered():find("cached-probe", 1, true),
