@@ -1,17 +1,13 @@
 require("lang.formatters").use({ { "sqruff", "fix", "-" } })
 require("lang.linters").use("sqruff")
 
-local function use(path)
-  path = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+vim.api.nvim_buf_create_user_command(0, "SQLiteUse", function(opts)
+  local path = vim.fs.normalize(vim.fn.fnamemodify(opts.args, ":p"))
   -- Dadbod decodes percent escapes and treats ? and # as URL delimiters.
   path = path:gsub("[?@$=&<>%%#%s]", function(char)
     return ("%%%02X"):format(char:byte())
   end)
   vim.b.db = "sqlite:" .. path
-end
-
-vim.api.nvim_buf_create_user_command(0, "SQLiteUse", function(opts)
-  use(opts.args)
 end, {
   nargs = 1,
   complete = "file",

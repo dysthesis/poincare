@@ -1,4 +1,4 @@
-require("lang.formatters").use({ "rustfmt" })
+require("lang.formatters").use("rustfmt")
 require("lang.linters").use("clippy")
 require("lang.fold").enable()
 
