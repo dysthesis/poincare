@@ -72,6 +72,16 @@ T["a Lua buffer gets its formatter, linters and folds"] = function()
   end
 end
 
+T["a Markdown buffer does not fold, even after a folded buffer"] = function()
+  edit("a.lua")
+  edit("b.md")
+  local got = state()
+
+  eq(got.fold, nil)
+  eq(got.foldmethod, "manual")
+  eq(got.foldcolumn, "0")
+end
+
 T["Go uses gofmt and folds only function and method bodies"] = function()
   child.cmd("packadd nvim-treesitter-grammar-go")
   child.lua([[
