@@ -94,4 +94,68 @@ T["runSingle runs cargo with executable args in a reused terminal"] = function()
   eq(child.lua_get("vim.bo.buftype"), "")
 end
 
+T["debugSingle builds the test and debugs the last executable"] = function()
+  child.lua([[
+    package.loaded.debugger = { start = function(c) started = c end }
+    vim.system = function(cmd, opts, on_exit)
+      built = { cmd = cmd, cwd = opts.cwd }
+      on_exit({ code = 0, stdout = table.concat({
+        '{"reason":"compiler-artifact","executable":null}',
+        '{"reason":"compiler-artifact","executable":"/w/target/fx-1"}',
+        '{"reason":"build-finished","success":true}',
+      }, "\n") })
+    end
+    ra.commands["rust-analyzer.debugSingle"]({ arguments = { {
+      label = "test t",
+      kind = "cargo",
+      args = {
+        cargoArgs = { "test", "--package", "fx" },
+        executableArgs = { "t", "--exact" },
+        cwd = "/w",
+        environment = {},
+      },
+    } } })
+  ]])
+  eq(child.lua_get("built"), {
+    cmd = {
+      "cargo",
+      "test",
+      "--no-run",
+      "--message-format=json",
+      "--package",
+      "fx",
+    },
+    cwd = "/w",
+  })
+  child.lua("vim.wait(1000, function() return started end)")
+  eq(
+    child.lua_get("started"),
+    { program = "/w/target/fx-1", args = { "t", "--exact" }, cwd = "/w" }
+  )
+end
+
+T["debugSingle reports compiler errors from JSON stdout"] = function()
+  child.lua([[
+    package.loaded.debugger = { start = function() started = true end }
+    vim.notify = function(m, l) notified = { m, l } end
+    vim.system = function(_, _, on_exit)
+      on_exit({ code = 101, stderr = "error: could not compile", stdout =
+        table.concat({
+          vim.json.encode({ reason = "compiler-message",
+            message = { level = "warning", rendered = "warning: w\n" } }),
+          vim.json.encode({ reason = "compiler-message",
+            message = { level = "error", rendered = "error[E0308]: x\n" } }),
+          '{"reason":"build-finished","success":false}',
+        }, "\n") })
+    end
+    ra.commands["rust-analyzer.debugSingle"]({ arguments = { {
+      label = "run fx",
+      args = { cargoArgs = { "run" }, cwd = "/w" },
+    } } })
+  ]])
+  child.lua("vim.wait(1000, function() return notified[2] end)")
+  eq(child.lua_get("notified"), { "error[E0308]: x\n", vim.log.levels.ERROR })
+  eq(child.lua_get("started"), vim.NIL)
+end
+
 return T

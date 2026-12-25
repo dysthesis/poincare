@@ -32,10 +32,18 @@ end
 
 local lsp = require("lsp")
 
-local function cargo(runnable)
+-- Debug builds the same target with JSON messages to find the executable.
+local function cargo(runnable, debug)
   local a = runnable.args
   local cmd = { "cargo", unpack(a.cargoArgs) }
-  if a.executableArgs and #a.executableArgs > 0 then
+  if debug then
+    table.insert(cmd, 3, "--message-format=json")
+    if cmd[2] == "run" then
+      cmd[2] = "build"
+    else
+      table.insert(cmd, 3, "--no-run")
+    end
+  elseif a.executableArgs and #a.executableArgs > 0 then
     vim.list_extend(cmd, { "--", unpack(a.executableArgs) })
   end
   local env = a.environment
@@ -142,8 +150,38 @@ return {
   init_options = settings,
   commands = {
     ["rust-analyzer.runSingle"] = function(command)
-      local c = cargo(command.arguments[1])
+      local c = cargo(command.arguments[1], false)
       run_in_terminal(c.cmd, c.cwd, c.env)
+    end,
+    ["rust-analyzer.debugSingle"] = function(command)
+      local runnable = command.arguments[1]
+      local c = cargo(runnable, true)
+      vim.notify("Building " .. runnable.label)
+      vim.system(c.cmd, { cwd = c.cwd, env = c.env, text = true }, function(out)
+        -- Compiler errors arrive on stdout as JSON, not on stderr.
+        local program, errors = nil, {}
+        for line in vim.gsplit(out.stdout or "", "\n", { trimempty = true }) do
+          local ok, msg = pcall(vim.json.decode, line)
+          if ok and msg.reason == "compiler-artifact" and msg.executable then
+            program = msg.executable
+          elseif ok and msg.reason == "compiler-message" then
+            errors[#errors + 1] = msg.message.level == "error"
+                and msg.message.rendered
+              or nil
+          end
+        end
+        vim.schedule(function()
+          if out.code ~= 0 or not program then
+            local text = #errors > 0 and table.concat(errors) or out.stderr
+            return vim.notify(text or "", vim.log.levels.ERROR)
+          end
+          require("debugger").start({
+            program = program,
+            args = runnable.args.executableArgs,
+            cwd = c.cwd,
+          })
+        end)
+      end)
     end,
     ["rust-analyzer.showReferences"] = lsp.show_references,
   },
