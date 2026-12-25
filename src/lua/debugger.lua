@@ -1,0 +1,281 @@
+-- Minimal DAP client for codelldb (or any stdio adapter).
+local M = {}
+
+local ns = vim.api.nvim_create_namespace("debugger")
+local pc_ns = vim.api.nvim_create_namespace("debugger_pc")
+
+M.adapter = { "codelldb" }
+
+local s -- current session, nil when idle
+local console -- console buffer
+
+local function notify(msg, level)
+  vim.notify("debugger: " .. msg, level or vim.log.levels.INFO)
+end
+
+local function console_buf()
+  if console and vim.api.nvim_buf_is_valid(console) then
+    return console
+  end
+  console = vim.api.nvim_create_buf(true, true)
+  vim.api.nvim_buf_set_name(console, "debugger://console")
+  vim.bo[console].buftype = "prompt"
+  vim.fn.prompt_setprompt(console, "> ")
+  vim.fn.prompt_setcallback(console, function(line)
+    if s and line ~= "" then
+      s.request("evaluate", {
+        expression = line,
+        context = "repl",
+        frameId = s.frame and s.frame.id,
+      })
+    end
+  end)
+  return console
+end
+
+local function append(text)
+  local buf = console_buf()
+  local lines = vim.split(text:gsub("\r", ""):gsub("\n$", ""), "\n")
+  vim.fn.appendbufline(
+    buf,
+    math.max(vim.api.nvim_buf_line_count(buf) - 1, 0),
+    lines
+  )
+end
+
+local function breakpoints(buf)
+  local lines = {}
+  for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, {})) do
+    lines[#lines + 1] = { line = m[2] + 1 }
+  end
+  return lines
+end
+
+local function sync(buf)
+  if s and s.ready then
+    s.request("setBreakpoints", {
+      source = { path = vim.api.nvim_buf_get_name(buf) },
+      breakpoints = breakpoints(buf),
+    })
+  end
+end
+
+local function show(frame)
+  vim.api.nvim_buf_clear_namespace(0, pc_ns, 0, -1)
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    vim.api.nvim_buf_clear_namespace(b, pc_ns, 0, -1)
+  end
+  if not frame then
+    return
+  end
+  vim.cmd("normal! m'")
+  vim.cmd.edit(vim.fn.fnameescape(frame.path))
+  vim.api.nvim_win_set_cursor(0, { frame.line, 0 })
+  vim.api.nvim_buf_set_extmark(0, pc_ns, frame.line - 1, 0, {
+    sign_text = "=>",
+    sign_hl_group = "DiagnosticInfo",
+    line_hl_group = "CursorLine",
+  })
+end
+
+local function close()
+  if not s then
+    return
+  end
+  local proc = s.proc
+  s = nil
+  show(nil)
+  if not proc:is_closing() then
+    proc:kill("sigterm")
+  end
+end
+
+local handlers = {}
+
+function handlers.initialized()
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(b) and #breakpoints(b) > 0 then
+      sync(b)
+    end
+  end
+  s.request("configurationDone")
+end
+
+function handlers.stopped(body)
+  s.thread = body.threadId or s.thread
+  s.request(
+    "stackTrace",
+    { threadId = s.thread, levels = 1 },
+    function(err, res)
+      local f = not err and res.stackFrames[1]
+      if not f then
+        return
+      end
+      s.frame = { id = f.id, path = f.source and f.source.path, line = f.line }
+      s.state = "stopped"
+      if s.frame.path then
+        show(s.frame)
+      end
+    end
+  )
+end
+
+function handlers.continued()
+  s.state = "running"
+  show(nil)
+end
+
+function handlers.output(body)
+  if body.category ~= "telemetry" then
+    append(body.output)
+  end
+end
+
+function handlers.terminated()
+  s.request("disconnect", { terminateDebuggee = true }, close)
+end
+
+local function dispatch(msg)
+  if msg.type == "response" then
+    local cb = s.callbacks[msg.request_seq]
+    s.callbacks[msg.request_seq] = nil
+    if not msg.success then
+      notify(msg.command .. ": " .. tostring(msg.message), vim.log.levels.WARN)
+    end
+    if cb then
+      cb(not msg.success and (msg.message or "failed") or nil, msg.body or {})
+    end
+  elseif msg.type == "event" and handlers[msg.event] then
+    handlers[msg.event](msg.body or {})
+  end
+end
+
+local function reader(sess)
+  local buf = ""
+  return function(_, data)
+    if not data then
+      return
+    end
+    buf = buf .. data
+    while true do
+      local h = buf:find("\r\n\r\n", 1, true)
+      local len = h
+        and tonumber(buf:sub(1, h):match("Content%-Length:%s*(%d+)"))
+      if not len or #buf < h + 3 + len then
+        return
+      end
+      local body = buf:sub(h + 4, h + 3 + len)
+      buf = buf:sub(h + 4 + len)
+      vim.schedule(function()
+        if s == sess then
+          dispatch(vim.json.decode(body, { luanil = { object = true } }))
+        end
+      end)
+    end
+  end
+end
+
+---@param config { program: string, cwd?: string, args?: string[] }
+function M.start(config)
+  if s then
+    return notify("session already running", vim.log.levels.WARN)
+  end
+  local sess = { seq = 0, callbacks = {}, state = "starting" }
+  local ok, proc = pcall(vim.system, M.adapter, {
+    stdin = true,
+    stdout = function(...)
+      sess.read(...)
+    end,
+  }, function()
+    vim.schedule(function()
+      if s == sess then
+        close()
+      end
+    end)
+  end)
+  if not ok then
+    return notify(proc, vim.log.levels.ERROR)
+  end
+  sess.proc = proc
+  sess.read = reader(sess)
+  function sess.request(command, args, cb)
+    sess.seq = sess.seq + 1
+    sess.callbacks[sess.seq] = cb
+    local body = vim.json.encode({
+      seq = sess.seq,
+      type = "request",
+      command = command,
+      arguments = args or vim.empty_dict(),
+    })
+    proc:write(("Content-Length: %d\r\n\r\n%s"):format(#body, body))
+  end
+  s = sess
+  vim.api.nvim_buf_set_lines(console_buf(), 0, -1, false, {})
+  sess.request("initialize", {
+    clientID = "neovim",
+    adapterID = M.adapter[1],
+    pathFormat = "path",
+    linesStartAt1 = true,
+    columnsStartAt1 = true,
+  }, function(err)
+    if err then
+      return close()
+    end
+    sess.ready = true
+    sess.request("launch", {
+      program = vim.fs.abspath(config.program),
+      cwd = config.cwd or vim.fn.getcwd(),
+      args = config.args or {},
+    })
+  end)
+end
+
+function M.toggle_breakpoint()
+  local buf = vim.api.nvim_get_current_buf()
+  local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+  local marks = vim.api.nvim_buf_get_extmarks(
+    buf,
+    ns,
+    { row, 0 },
+    { row, -1 },
+    {}
+  )
+  if #marks > 0 then
+    vim.api.nvim_buf_del_extmark(buf, ns, marks[1][1])
+  else
+    vim.api.nvim_buf_set_extmark(
+      buf,
+      ns,
+      row,
+      0,
+      { sign_text = "B", sign_hl_group = "DiagnosticError" }
+    )
+  end
+  sync(buf)
+end
+
+local function step(command)
+  return function()
+    if s and s.state == "stopped" then
+      s.state = "running"
+      s.request(command, { threadId = s.thread })
+    end
+  end
+end
+
+M.continue = step("continue")
+M.step_over = step("next")
+M.step_into = step("stepIn")
+M.step_out = step("stepOut")
+
+function M.terminate()
+  if s then
+    s.request("disconnect", { terminateDebuggee = true }, close)
+  end
+end
+
+function M.session()
+  return s
+end
+
+return M
