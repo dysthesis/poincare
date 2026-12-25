@@ -122,26 +122,24 @@ function handlers.initialized()
       sync(b)
     end
   end
+  -- Without this filter codelldb lets a Rust panic exit the program.
+  s.request("setExceptionBreakpoints", { filters = { "rust_panic" } })
   s.request("configurationDone")
 end
 
+-- Panics and library code stop in frames without source: show the first
+-- frame that has one.
 function handlers.stopped(body)
   s.thread = body.threadId or s.thread
-  s.request(
-    "stackTrace",
-    { threadId = s.thread, levels = 1 },
-    function(err, res)
-      local f = not err and res.stackFrames[1]
-      if not f then
-        return
-      end
-      s.frame = { id = f.id, path = f.source and f.source.path, line = f.line }
-      s.state = "stopped"
-      if s.frame.path then
-        show(s.frame)
+  s.state, s.frame = "stopped", nil
+  s.request("stackTrace", { threadId = s.thread, levels = 20 }, function(_, res)
+    for _, f in ipairs(res.stackFrames or {}) do
+      if f.source and f.source.path then
+        s.frame = { id = f.id, path = f.source.path, line = f.line }
+        return show(s.frame)
       end
     end
-  )
+  end)
 end
 
 function handlers.continued()
