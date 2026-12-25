@@ -21,6 +21,24 @@ function M.show_references(command, ctx)
   end
 end
 
+-- Wraps a client-side lens command so <leader>L reruns its last call.
+local last
+function M.rerunnable(handler)
+  return function(command, ctx)
+    last = function()
+      handler(command, ctx)
+    end
+    last()
+  end
+end
+
+vim.keymap.set("n", "<leader>L", function()
+  if not last then
+    return vim.notify("No code lens has run yet")
+  end
+  last()
+end, { desc = "Rerun last code lens" })
+
 vim.api.nvim_create_autocmd("LspAttach", {
   group = vim.api.nvim_create_augroup("lsp_attach", { clear = true }),
   desc = "LSP actions",

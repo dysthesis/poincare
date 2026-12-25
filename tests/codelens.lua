@@ -134,6 +134,24 @@ T["debugSingle builds the test and debugs the last executable"] = function()
   )
 end
 
+T["<leader>L reruns the last lens and notifies before any"] = function()
+  child.lua([[
+    vim.notify = function(m) notified = m end
+    calls = 0
+    vim.fn.jobstart = function() calls = calls + 1 end
+  ]])
+  child.type_keys("\\L")
+  eq(child.lua_get("notified"), "No code lens has run yet")
+  child.lua([[
+    ra.commands["rust-analyzer.runSingle"]({ arguments = { {
+      args = { cargoArgs = { "run" }, cwd = "/w" },
+    } } })
+  ]])
+  child.cmd("wincmd j")
+  child.type_keys("\\L")
+  eq(child.lua_get("calls"), 2)
+end
+
 T["debugSingle reports compiler errors from JSON stdout"] = function()
   child.lua([[
     package.loaded.debugger = { start = function() started = true end }

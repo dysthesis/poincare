@@ -149,11 +149,11 @@ return {
   -- https://github.com/rust-lang/rust-analyzer/blob/eb5da56d839ae0a9e9f50774fa3eb78eb0964550/docs/dev/lsp-extensions.md?plain=1#L26
   init_options = settings,
   commands = {
-    ["rust-analyzer.runSingle"] = function(command)
+    ["rust-analyzer.runSingle"] = lsp.rerunnable(function(command)
       local c = cargo(command.arguments[1], false)
       run_in_terminal(c.cmd, c.cwd, c.env)
-    end,
-    ["rust-analyzer.debugSingle"] = function(command)
+    end),
+    ["rust-analyzer.debugSingle"] = lsp.rerunnable(function(command)
       local runnable = command.arguments[1]
       local c = cargo(runnable, true)
       vim.notify("Building " .. runnable.label)
@@ -182,7 +182,7 @@ return {
           })
         end)
       end)
-    end,
+    end),
     ["rust-analyzer.showReferences"] = lsp.show_references,
   },
   on_attach = function(_, bufnr)
