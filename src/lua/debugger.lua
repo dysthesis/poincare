@@ -1,4 +1,5 @@
--- Minimal DAP client for codelldb (or any stdio adapter).
+-- Minimal DAP client for codelldb (or any stdio adapter) and dlv (TCP).
+-- b:debugger_adapter picks the adapter; see after/ftplugin.
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("debugger")
@@ -113,6 +114,11 @@ local function close()
   if not sess.proc:is_closing() then
     sess.proc:kill("sigterm")
   end
+  for _, h in pairs({ sess.server, sess.sock }) do
+    if not h:is_closing() then
+      h:close()
+    end
+  end
   for _, cb in pairs(sess.callbacks) do
     cb("session closed", {})
   end
@@ -127,7 +133,9 @@ function handlers.initialized()
     end
   end
   -- Without this filter codelldb lets a Rust panic exit the program.
-  s.request("setExceptionBreakpoints", { filters = { "rust_panic" } })
+  if s.adapter == "codelldb" then
+    s.request("setExceptionBreakpoints", { filters = { "rust_panic" } })
+  end
   s.request("configurationDone")
 end
 
@@ -211,17 +219,49 @@ local function reader(sess)
   end
 end
 
----@param config { program: string, cwd?: string, args?: string[] }
+-- dlv dap has no stdio transport: listen first, let dlv dial back, queue
+-- writes until then. Its own stdout carries the debuggee's output.
+local function listen(sess)
+  local server = vim.uv.new_tcp()
+  server:bind("127.0.0.1", 0)
+  server:listen(1, function(err)
+    if err or sess.sock then
+      return
+    end
+    sess.sock = vim.uv.new_tcp()
+    server:accept(sess.sock)
+    sess.sock:read_start(sess.read)
+    sess.sock:write(sess.queue)
+    sess.queue = nil
+  end)
+  sess.server, sess.queue = server, {}
+  local addr = "127.0.0.1:" .. server:getsockname().port
+  return { "dlv", "dap", "--client-addr", addr }
+end
+
+---@param config { program: string, cwd?: string, args?: string[],
+---  adapter?: string }
 function M.start(config)
   if s then
     return warn("session already running")
   end
-  local sess = { seq = 0, callbacks = {}, state = "starting" }
-  local ok, proc = pcall(vim.system, { "codelldb" }, {
-    stdin = true,
-    stdout = function(...)
-      sess.read(...)
-    end,
+  config = vim.tbl_extend("keep", config, {
+    adapter = vim.b.debugger_adapter or "codelldb",
+  })
+  local dlv = config.adapter == "dlv"
+  local sess =
+    { seq = 0, callbacks = {}, state = "starting", adapter = config.adapter }
+  sess.read = reader(sess)
+  local cmd = dlv and listen(sess) or { config.adapter }
+  local ok, proc = pcall(vim.system, cmd, {
+    stdin = not dlv,
+    stdout = dlv and function(_, data)
+      if data then
+        vim.schedule(function()
+          append(data)
+        end)
+      end
+    end or sess.read,
   }, function()
     vim.schedule(function()
       if s == sess then
@@ -230,10 +270,12 @@ function M.start(config)
     end)
   end)
   if not ok then
+    if sess.server then
+      sess.server:close()
+    end
     return warn(proc)
   end
   sess.proc = proc
-  sess.read = reader(sess)
   function sess.request(command, args, cb)
     if s ~= sess then
       return cb and cb("session closed", {})
@@ -246,7 +288,12 @@ function M.start(config)
       command = command,
       arguments = args or vim.empty_dict(),
     })
-    proc:write(("Content-Length: %d\r\n\r\n%s"):format(#body, body))
+    local data = ("Content-Length: %d\r\n\r\n%s"):format(#body, body)
+    if sess.queue then
+      table.insert(sess.queue, data)
+    else
+      (sess.sock or proc):write(data)
+    end
   end
   s = sess
   M.last = config
@@ -254,7 +301,7 @@ function M.start(config)
   open_console()
   sess.request("initialize", {
     clientID = "neovim",
-    adapterID = "codelldb",
+    adapterID = config.adapter,
     pathFormat = "path",
     linesStartAt1 = true,
     columnsStartAt1 = true,
@@ -264,6 +311,7 @@ function M.start(config)
     end
     sess.ready = true
     sess.request("launch", {
+      mode = dlv and "exec" or nil,
       program = vim.fs.abspath(config.program),
       cwd = config.cwd or vim.fn.getcwd(),
       args = config.args or {},

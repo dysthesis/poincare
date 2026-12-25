@@ -118,8 +118,11 @@ T["Go uses gofmt and folds only function and method bodies"] = function()
   eq(child.fn.foldclosedend(6), 8)
   eq(child.fn.foldclosedend(10), 12)
 
+  eq(child.b.debugger_adapter, "dlv")
+
   child.cmd("set filetype=text")
   eq(state(), { foldmethod = "manual", foldcolumn = "0" })
+  eq(child.lua_get("vim.b.debugger_adapter"), vim.NIL)
 end
 
 T["gopls is enabled only when available, preferring go.work to go.mod"] = function()

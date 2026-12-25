@@ -29,6 +29,14 @@ local T = MiniTest.new_set({
         ),
       }, dir .. "/codelldb")
       vim.fn.setfperm(dir .. "/codelldb", "rwxr-xr-x")
+      vim.fn.writefile({
+        "#!/bin/sh",
+        ('exec %s -l %s "$@"'):format(
+          vim.fn.shellescape(vim.v.progpath),
+          vim.fn.shellescape(root .. "/tests/debugger-adapter.lua")
+        ),
+      }, dir .. "/dlv")
+      vim.fn.setfperm(dir .. "/dlv", "rwxr-xr-x")
     end,
     pre_case = function()
       child.restart()
@@ -123,6 +131,62 @@ T["unreadable frame path does not replace the buffer"] = function()
   eq(child.lua_get("dbg.session().frame.path"), gone)
   eq(child.api.nvim_buf_get_name(0), source)
   eq(child.fn.bufexists(gone), 0)
+end
+
+local function seen()
+  child.lua([[dbg.session().request('evaluate', { expression = 'seen' },
+    function(_, body) _G.seen = body.result end)]])
+  wait("_G.seen ~= nil")
+  return child.lua_get("_G.seen")
+end
+
+T["codelldb gets the rust_panic filter and no launch mode"] = function()
+  child.lua("dbg.start({ program = 'prog' })")
+  wait("dbg.session() and dbg.session().frame ~= nil")
+  local got = seen()
+  eq(got:find("setExceptionBreakpoints:rust_panic", 1, true) ~= nil, true)
+  eq(got:find("launch,", 1, true) ~= nil, true)
+  eq(child.lua_get("dbg.last.adapter"), "codelldb")
+end
+
+T["b:debugger_adapter dlv talks DAP over TCP and reruns"] = function()
+  child.api.nvim_win_set_cursor(0, { 2, 0 })
+  child.lua("dbg.toggle_breakpoint()")
+  child.lua("vim.b.debugger_adapter = 'dlv'")
+  child.lua("dbg.start({ program = 'prog' })")
+  wait("dbg.session() and dbg.session().frame ~= nil")
+  eq(child.lua_get("dbg.session().frame"), { id = 1, path = source, line = 2 })
+  local got = seen()
+  eq(got:find("launch:exec", 1, true) ~= nil, true)
+  eq(got:find("setExceptionBreakpoints", 1, true), nil)
+  -- dlv's own stdout reaches the console.
+  local console = child.fn.bufnr("debugger://console")
+  wait(
+    "vim.tbl_contains(vim.fn.getbufline("
+      .. console
+      .. ", 1, '$'), 'dlv stdout')"
+  )
+
+  child.lua("dbg.terminate()")
+  wait("dbg.session() == nil")
+  wait("#vim.api.nvim_get_proc_children(vim.fn.getpid()) == 0")
+  -- Rerun from another buffer keeps the remembered adapter.
+  child.cmd("enew")
+  child.lua("_G.seen = nil; dbg.start_or_continue()")
+  wait("dbg.session() and dbg.session().frame ~= nil")
+  eq(child.lua_get("dbg.session().adapter"), "dlv")
+  eq(seen():find("launch:exec", 1, true) ~= nil, true)
+end
+
+T["dlv session closes listener and socket on adapter exit"] = function()
+  child.lua("vim.b.debugger_adapter = 'dlv'")
+  child.lua("dbg.start({ program = 'prog' })")
+  wait("dbg.session() and dbg.session().frame ~= nil")
+  child.lua("_G.sess = dbg.session()")
+  child.lua("dbg.session().request('evaluate', { expression = 'exit' })")
+  wait("dbg.session() == nil")
+  eq(child.lua_get("_G.sess.server:is_closing()"), true)
+  eq(child.lua_get("_G.sess.sock:is_closing()"), true)
 end
 
 return T
