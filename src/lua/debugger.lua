@@ -99,11 +99,14 @@ local function close()
   if not s then
     return
   end
-  local proc = s.proc
+  local sess = s
   s = nil
   show(nil)
-  if not proc:is_closing() then
-    proc:kill("sigterm")
+  if not sess.proc:is_closing() then
+    sess.proc:kill("sigterm")
+  end
+  for _, cb in pairs(sess.callbacks) do
+    cb("session closed", {})
   end
 end
 
@@ -214,6 +217,9 @@ function M.start(config)
   sess.proc = proc
   sess.read = reader(sess)
   function sess.request(command, args, cb)
+    if s ~= sess then
+      return cb and cb("session closed", {})
+    end
     sess.seq = sess.seq + 1
     sess.callbacks[sess.seq] = cb
     local body = vim.json.encode({
