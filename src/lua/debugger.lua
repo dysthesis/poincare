@@ -82,6 +82,9 @@ local function show(frame)
   if not frame then
     return
   end
+  if vim.fn.filereadable(frame.path) ~= 1 then
+    return warn("cannot read " .. frame.path)
+  end
   if vim.api.nvim_get_current_buf() == console then
     vim.cmd.wincmd("p")
   end
