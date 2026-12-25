@@ -132,18 +132,28 @@ function handlers.initialized()
 end
 
 -- Panics and library code stop in frames without source: show the first
--- frame that has one.
+-- frame that has one. frame_up/frame_down walk the rest.
 function handlers.stopped(body)
   s.thread = body.threadId or s.thread
-  s.state, s.frame = "stopped", nil
-  s.request("stackTrace", { threadId = s.thread, levels = 20 }, function(_, res)
-    for _, f in ipairs(res.stackFrames or {}) do
-      if f.source and f.source.path then
-        s.frame = { id = f.id, path = f.source.path, line = f.line }
-        return show(s.frame)
+  local sess = s
+  sess.state, sess.frame, sess.frames, sess.index = "stopped", nil, {}, 1
+  sess.request(
+    "stackTrace",
+    { threadId = sess.thread, levels = 20 },
+    function(err, res)
+      if err then
+        return
       end
+      for _, f in ipairs(res.stackFrames or {}) do
+        if f.source and f.source.path then
+          local frame = { id = f.id, path = f.source.path, line = f.line }
+          table.insert(sess.frames, frame)
+        end
+      end
+      sess.frame = sess.frames[1]
+      show(sess.frame)
     end
-  end)
+  )
 end
 
 function handlers.continued()
@@ -298,6 +308,20 @@ M.continue = step("continue")
 M.step_over = step("next")
 M.step_into = step("stepIn")
 M.step_out = step("stepOut")
+
+-- Positive moves toward callers.
+local function move(delta)
+  return function()
+    local f = s and s.state == "stopped" and s.frames[s.index + delta]
+    if f then
+      s.index, s.frame = s.index + delta, f
+      show(f)
+    end
+  end
+end
+
+M.frame_up = move(1)
+M.frame_down = move(-1)
 
 function M.terminate()
   if s then

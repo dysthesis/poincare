@@ -62,6 +62,8 @@ for lhs, fn in pairs({
   ["<F10>"] = "step_over",
   ["<F11>"] = "step_into",
   ["<S-F11>"] = "step_out",
+  ["<F8>"] = "frame_up",
+  ["<S-F8>"] = "frame_down",
 }) do
   vim.keymap.set("n", lhs, debugger(fn), { desc = "Debug: " .. fn })
 end

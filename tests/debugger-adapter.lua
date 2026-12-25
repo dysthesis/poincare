@@ -59,6 +59,7 @@ while true do
         stackFrames = {
           { id = 9, name = "asm", line = 0 },
           { id = 1, name = "main", line = bp_line, source = { path = source } },
+          { id = 2, name = "start", line = 3, source = { path = source } },
         },
       })
     )
