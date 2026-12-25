@@ -60,8 +60,8 @@ for lhs, fn in pairs({
   ["<S-F5>"] = "terminate",
   ["<F9>"] = "toggle_breakpoint",
   ["<F10>"] = "step_over",
-  ["<F11>"] = "step_into",
-  ["<S-F11>"] = "step_out",
+  ["<F6>"] = "step_into",
+  ["<S-F6>"] = "step_out",
   ["<F8>"] = "frame_up",
   ["<S-F8>"] = "frame_down",
 }) do
