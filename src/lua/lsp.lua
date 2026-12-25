@@ -7,6 +7,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
   desc = "LSP actions",
   callback = function(event)
     local bufnr = event.buf
+    local client = assert(vim.lsp.get_client_by_id(event.data.client_id))
     vim.lsp.inlay_hint.enable(true, { bufnr = bufnr })
     vim.bo[bufnr].omnifunc = "v:lua.MiniCompletion.completefunc_lsp"
 
@@ -38,5 +39,13 @@ vim.api.nvim_create_autocmd("LspAttach", {
         { bufnr = bufnr }
       )
     end, { buffer = bufnr, desc = "Toggle inlay hints" })
+
+    if client:supports_method("textDocument/codeLens") then
+      vim.lsp.codelens.enable(true, { bufnr = bufnr })
+      map("n", "<leader>l", vim.lsp.codelens.run, {
+        buffer = bufnr,
+        desc = "Run code lens",
+      })
+    end
   end,
 })
