@@ -17,6 +17,7 @@ require("mini.test").setup({
       return {
         "tests/autopair.lua",
         "tests/completion.lua",
+        "tests/debugger.lua",
         "tests/formatters.lua",
         "tests/ftplugin.lua",
         "tests/indentscope.lua",
