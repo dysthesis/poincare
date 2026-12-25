@@ -67,6 +67,12 @@ for lhs, fn in pairs({
 }) do
   vim.keymap.set("n", lhs, debugger(fn), { desc = "Debug: " .. fn })
 end
+vim.keymap.set(
+  { "n", "x" },
+  "<F7>",
+  debugger("evaluate"),
+  { desc = "Debug: evaluate" }
+)
 vim.api.nvim_create_user_command("Debug", function(a)
   require("debugger").start_or_continue(a.fargs)
 end, { nargs = "*", complete = "file", desc = "Debug program [args]" })

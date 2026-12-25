@@ -323,6 +323,28 @@ end
 M.frame_up = move(1)
 M.frame_down = move(-1)
 
+-- <cexpr> under the cursor, or the visual selection.
+function M.evaluate()
+  if not (s and s.frame) then
+    return
+  end
+  local expr = vim.fn.expand("<cexpr>")
+  if vim.fn.mode():find("^[vV\22]") then
+    local sel = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), {
+      type = vim.fn.mode(),
+    })
+    expr = table.concat(sel, "\n")
+    vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "n", false)
+  end
+  s.request("evaluate", {
+    expression = expr,
+    context = "watch",
+    frameId = s.frame.id,
+  }, function(err, body)
+    append(expr .. " = " .. (err or body.result or ""))
+  end)
+end
+
 function M.terminate()
   if s then
     s.request("disconnect", { terminateDebuggee = true }, close)

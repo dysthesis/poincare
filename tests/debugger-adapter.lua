@@ -71,7 +71,7 @@ while true do
         "output",
         { category = "stdout", output = req.arguments.expression }
       ),
-      response(req, { result = "ok" })
+      response(req, { result = "frame " .. tostring(req.arguments.frameId) })
     )
   else
     send(response(req))

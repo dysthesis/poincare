@@ -73,7 +73,7 @@ T["split and coalesced frames reach the breakpoint stop"] = function()
   eq(child.api.nvim_win_get_cursor(0), { 2, 0 })
 end
 
-T["frame moves follow source frames"] = function()
+T["frame moves follow source frames and evaluate uses the frame"] = function()
   child.lua("dbg.start({ program = 'prog' })")
   wait("dbg.session() and dbg.session().frame ~= nil")
   child.lua("dbg.frame_up()")
@@ -81,6 +81,14 @@ T["frame moves follow source frames"] = function()
   eq(child.api.nvim_win_get_cursor(0), { 3, 0 })
   child.lua("dbg.frame_up()")
   eq(child.lua_get("dbg.session().frame.id"), 2)
+  child.api.nvim_win_set_cursor(0, { 2, 2 })
+  child.lua("dbg.evaluate()")
+  local console = child.fn.bufnr("debugger://console")
+  wait(
+    "vim.tbl_contains(vim.fn.getbufline("
+      .. console
+      .. ", 1, '$'), 'return = frame 2')"
+  )
   child.lua("dbg.frame_down()")
   eq(child.lua_get("dbg.session().frame.id"), 1)
   eq(child.api.nvim_win_get_cursor(0), { 1, 0 })
