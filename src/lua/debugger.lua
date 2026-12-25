@@ -4,18 +4,24 @@ local M = {}
 local ns = vim.api.nvim_create_namespace("debugger")
 local pc_ns = vim.api.nvim_create_namespace("debugger_pc")
 
-M.adapter = { "codelldb" }
-
 local s -- current session, nil when idle
 local console -- console buffer
 local append
 
-local function notify(msg, level)
-  vim.notify("debugger: " .. msg, level or vim.log.levels.INFO)
+local function warn(msg)
+  vim.notify("debugger: " .. msg, vim.log.levels.WARN)
 end
 
+-- Bottom split, focus stays put. Prompt input goes to the adapter's repl:
+-- codelldb runs lldb commands there (bt, frame variable, p expr).
 local function console_buf()
   if console and vim.api.nvim_buf_is_valid(console) then
+    if vim.fn.bufwinid(console) == -1 then
+      local win = vim.api.nvim_get_current_win()
+      vim.cmd("botright 10split")
+      vim.api.nvim_win_set_buf(0, console)
+      vim.api.nvim_set_current_win(win)
+    end
     return console
   end
   console = vim.api.nvim_create_buf(true, true)
@@ -35,7 +41,7 @@ local function console_buf()
       end)
     end
   end)
-  return console
+  return console_buf()
 end
 
 function append(text)
@@ -49,18 +55,6 @@ function append(text)
   local win = vim.fn.bufwinid(buf)
   if win ~= -1 and win ~= vim.api.nvim_get_current_win() then
     vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(buf), 0 })
-  end
-end
-
--- Bottom split, focus stays put. Prompt input goes to the adapter's repl:
--- codelldb runs lldb commands there (bt, frame variable, p expr).
-local function open_console()
-  local buf = console_buf()
-  if vim.fn.bufwinid(buf) == -1 then
-    local win = vim.api.nvim_get_current_win()
-    vim.cmd("botright 10split")
-    vim.api.nvim_win_set_buf(0, buf)
-    vim.api.nvim_set_current_win(win)
   end
 end
 
@@ -82,7 +76,6 @@ local function sync(buf)
 end
 
 local function show(frame)
-  vim.api.nvim_buf_clear_namespace(0, pc_ns, 0, -1)
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
     vim.api.nvim_buf_clear_namespace(b, pc_ns, 0, -1)
   end
@@ -162,7 +155,7 @@ local function dispatch(msg)
     local cb = s.callbacks[msg.request_seq]
     s.callbacks[msg.request_seq] = nil
     if not msg.success then
-      notify(msg.command .. ": " .. tostring(msg.message), vim.log.levels.WARN)
+      warn(msg.command .. ": " .. tostring(msg.message))
     end
     if cb then
       cb(not msg.success and (msg.message or "failed") or nil, msg.body or {})
@@ -200,10 +193,10 @@ end
 ---@param config { program: string, cwd?: string, args?: string[] }
 function M.start(config)
   if s then
-    return notify("session already running", vim.log.levels.WARN)
+    return warn("session already running")
   end
   local sess = { seq = 0, callbacks = {}, state = "starting" }
-  local ok, proc = pcall(vim.system, M.adapter, {
+  local ok, proc = pcall(vim.system, { "codelldb" }, {
     stdin = true,
     stdout = function(...)
       sess.read(...)
@@ -216,7 +209,7 @@ function M.start(config)
     end)
   end)
   if not ok then
-    return notify(proc, vim.log.levels.ERROR)
+    return warn(proc)
   end
   sess.proc = proc
   sess.read = reader(sess)
@@ -234,10 +227,9 @@ function M.start(config)
   s = sess
   M.last = config
   vim.api.nvim_buf_set_lines(console_buf(), 0, -1, false, {})
-  open_console()
   sess.request("initialize", {
     clientID = "neovim",
-    adapterID = M.adapter[1],
+    adapterID = "codelldb",
     pathFormat = "path",
     linesStartAt1 = true,
     columnsStartAt1 = true,
@@ -298,20 +290,13 @@ function M.terminate()
   end
 end
 
--- :Debug [program [args]]; no args reruns the last program.
-function M.command(fargs)
-  if #fargs > 0 then
+-- F5 and :Debug [program [args]]: with no program, continue or rerun the
+-- last one.
+function M.start_or_continue(fargs)
+  if fargs and #fargs > 0 then
     local args = vim.list_slice(fargs, 2)
-    return M.start({ program = vim.fn.expand(fargs[1]), args = args })
-  end
-  if not M.last then
-    return notify("usage: :Debug program [args]", vim.log.levels.WARN)
-  end
-  M.start(M.last)
-end
-
-function M.start_or_continue()
-  if s then
+    M.start({ program = vim.fn.expand(fargs[1]), args = args })
+  elseif s then
     M.continue()
   elseif M.last then
     M.start(M.last)

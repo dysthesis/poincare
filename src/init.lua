@@ -59,7 +59,6 @@ for lhs, fn in pairs({
   ["<F5>"] = "start_or_continue",
   ["<S-F5>"] = "terminate",
   ["<F9>"] = "toggle_breakpoint",
-  ["<leader>b"] = "toggle_breakpoint",
   ["<F10>"] = "step_over",
   ["<F11>"] = "step_into",
   ["<S-F11>"] = "step_out",
@@ -67,5 +66,5 @@ for lhs, fn in pairs({
   vim.keymap.set("n", lhs, debugger(fn), { desc = "Debug: " .. fn })
 end
 vim.api.nvim_create_user_command("Debug", function(a)
-  require("debugger").command(a.fargs)
+  require("debugger").start_or_continue(a.fargs)
 end, { nargs = "*", complete = "file", desc = "Debug program [args]" })
