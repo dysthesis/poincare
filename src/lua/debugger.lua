@@ -16,12 +16,6 @@ end
 -- codelldb runs lldb commands there (bt, frame variable, p expr).
 local function console_buf()
   if console and vim.api.nvim_buf_is_valid(console) then
-    if vim.fn.bufwinid(console) == -1 then
-      local win = vim.api.nvim_get_current_win()
-      vim.cmd("botright 10split")
-      vim.api.nvim_win_set_buf(0, console)
-      vim.api.nvim_set_current_win(win)
-    end
     return console
   end
   console = vim.api.nvim_create_buf(true, true)
@@ -41,7 +35,18 @@ local function console_buf()
       end)
     end
   end)
-  return console_buf()
+  return console
+end
+
+-- Only start opens the window; output appends to a closed console quietly.
+local function open_console()
+  local buf = console_buf()
+  if vim.fn.bufwinid(buf) == -1 then
+    local win = vim.api.nvim_get_current_win()
+    vim.cmd("botright 10split")
+    vim.api.nvim_win_set_buf(0, buf)
+    vim.api.nvim_set_current_win(win)
+  end
 end
 
 function append(text)
@@ -236,6 +241,7 @@ function M.start(config)
   s = sess
   M.last = config
   vim.api.nvim_buf_set_lines(console_buf(), 0, -1, false, {})
+  open_console()
   sess.request("initialize", {
     clientID = "neovim",
     adapterID = "codelldb",
