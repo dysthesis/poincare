@@ -32,6 +32,39 @@ end
 
 local lsp = require("lsp")
 
+local function cargo(runnable)
+  local a = runnable.args
+  local cmd = { "cargo", unpack(a.cargoArgs) }
+  if a.executableArgs and #a.executableArgs > 0 then
+    vim.list_extend(cmd, { "--", unpack(a.executableArgs) })
+  end
+  local env = a.environment
+  return { cmd = cmd, cwd = a.cwd, env = env and next(env) and env or nil }
+end
+
+-- One bottom terminal, reused per run; deleting the old buffer kills its job
+-- and focus stays in the code window.
+local term = {}
+local function run_in_terminal(cmd, cwd, env)
+  local old = term.buf
+  term.buf = vim.api.nvim_create_buf(false, true)
+  if term.win and vim.api.nvim_win_is_valid(term.win) then
+    vim.api.nvim_win_set_buf(term.win, term.buf)
+  else
+    term.win = vim.api.nvim_open_win(
+      term.buf,
+      false,
+      { split = "below", win = -1, height = 12 }
+    )
+  end
+  vim.api.nvim_buf_call(term.buf, function()
+    vim.fn.jobstart(cmd, { term = true, cwd = cwd, env = env })
+  end)
+  if old and vim.api.nvim_buf_is_valid(old) then
+    vim.api.nvim_buf_delete(old, { force = true })
+  end
+end
+
 -- Other lens kinds are enabled by default.
 local settings = {
   lens = {
@@ -109,19 +142,8 @@ return {
   init_options = settings,
   commands = {
     ["rust-analyzer.runSingle"] = function(command)
-      local r = command.arguments[1]
-      local cmd = { "cargo", unpack(r.args.cargoArgs) }
-      if r.args.executableArgs and #r.args.executableArgs > 0 then
-        vim.list_extend(cmd, { "--", unpack(r.args.executableArgs) })
-      end
-
-      local result =
-        vim.system(cmd, { cwd = r.args.cwd, env = r.args.environment }):wait()
-      if result.code == 0 then
-        vim.notify(result.stdout, vim.log.levels.INFO)
-      else
-        vim.notify(result.stderr, vim.log.levels.ERROR)
-      end
+      local c = cargo(command.arguments[1])
+      run_in_terminal(c.cmd, c.cwd, c.env)
     end,
     ["rust-analyzer.showReferences"] = lsp.show_references,
   },

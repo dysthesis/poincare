@@ -62,4 +62,36 @@ T["show_references lists several locations in quickfix"] = function()
   eq(child.lua_get("vim.fn.getwinvar(0, '&buftype')"), "quickfix")
 end
 
+T["runSingle runs cargo with executable args in a reused terminal"] = function()
+  child.lua([[
+    calls = {}
+    vim.fn.jobstart = function(cmd, opts)
+      calls[#calls + 1] = { cmd = cmd, cwd = opts.cwd, env = opts.env }
+      return 0
+    end
+    run = function()
+      ra.commands["rust-analyzer.runSingle"]({ arguments = { {
+        label = "test t",
+        kind = "cargo",
+        args = {
+          cargoArgs = { "test", "--package", "fx" },
+          executableArgs = { "t", "--exact" },
+          cwd = "/w",
+          environment = { RUST_BACKTRACE = "short" },
+        },
+      } } })
+    end
+  ]])
+  local wins = child.lua_get("#vim.api.nvim_list_wins()")
+  child.lua("run(); run()")
+  eq(child.lua_get("calls[1]"), {
+    cmd = { "cargo", "test", "--package", "fx", "--", "t", "--exact" },
+    cwd = "/w",
+    env = { RUST_BACKTRACE = "short" },
+  })
+  eq(child.lua_get("#calls"), 2)
+  eq(child.lua_get("#vim.api.nvim_list_wins()"), wins + 1)
+  eq(child.lua_get("vim.bo.buftype"), "")
+end
+
 return T
