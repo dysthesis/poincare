@@ -8,6 +8,7 @@ M.adapter = { "codelldb" }
 
 local s -- current session, nil when idle
 local console -- console buffer
+local append
 
 local function notify(msg, level)
   vim.notify("debugger: " .. msg, level or vim.log.levels.INFO)
@@ -27,13 +28,17 @@ local function console_buf()
         expression = line,
         context = "repl",
         frameId = s.frame and s.frame.id,
-      })
+      }, function(err, body)
+        if not err and (body.result or "") ~= "" then
+          append(body.result)
+        end
+      end)
     end
   end)
   return console
 end
 
-local function append(text)
+function append(text)
   local buf = console_buf()
   local lines = vim.split(text:gsub("\r", ""):gsub("\n$", ""), "\n")
   vim.fn.appendbufline(
@@ -41,6 +46,22 @@ local function append(text)
     math.max(vim.api.nvim_buf_line_count(buf) - 1, 0),
     lines
   )
+  local win = vim.fn.bufwinid(buf)
+  if win ~= -1 and win ~= vim.api.nvim_get_current_win() then
+    vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(buf), 0 })
+  end
+end
+
+-- Bottom split, focus stays put. Prompt input goes to the adapter's repl:
+-- codelldb runs lldb commands there (bt, frame variable, p expr).
+local function open_console()
+  local buf = console_buf()
+  if vim.fn.bufwinid(buf) == -1 then
+    local win = vim.api.nvim_get_current_win()
+    vim.cmd("botright 10split")
+    vim.api.nvim_win_set_buf(0, buf)
+    vim.api.nvim_set_current_win(win)
+  end
 end
 
 local function breakpoints(buf)
@@ -67,6 +88,9 @@ local function show(frame)
   end
   if not frame then
     return
+  end
+  if vim.api.nvim_get_current_buf() == console then
+    vim.cmd.wincmd("p")
   end
   vim.cmd("normal! m'")
   vim.cmd.edit(vim.fn.fnameescape(frame.path))
@@ -210,7 +234,9 @@ function M.start(config)
     proc:write(("Content-Length: %d\r\n\r\n%s"):format(#body, body))
   end
   s = sess
+  M.last = config
   vim.api.nvim_buf_set_lines(console_buf(), 0, -1, false, {})
+  open_console()
   sess.request("initialize", {
     clientID = "neovim",
     adapterID = M.adapter[1],
@@ -271,6 +297,28 @@ M.step_out = step("stepOut")
 function M.terminate()
   if s then
     s.request("disconnect", { terminateDebuggee = true }, close)
+  end
+end
+
+-- :Debug [program [args]]; no args reruns the last program.
+function M.command(fargs)
+  if #fargs > 0 then
+    local args = vim.list_slice(fargs, 2)
+    return M.start({ program = vim.fn.expand(fargs[1]), args = args })
+  end
+  if not M.last then
+    return notify("usage: :Debug program [args]", vim.log.levels.WARN)
+  end
+  M.start(M.last)
+end
+
+function M.start_or_continue()
+  if s then
+    M.continue()
+  elseif M.last then
+    M.start(M.last)
+  else
+    vim.api.nvim_input(":Debug ")
   end
 end
 
