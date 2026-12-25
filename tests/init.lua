@@ -16,6 +16,7 @@ require("mini.test").setup({
     find_files = function()
       return {
         "tests/autopair.lua",
+        "tests/codelens.lua",
         "tests/completion.lua",
         "tests/debugger.lua",
         "tests/formatters.lua",

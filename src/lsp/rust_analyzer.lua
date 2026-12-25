@@ -30,6 +30,8 @@ local function is_library(fname)
   end
 end
 
+local lsp = require("lsp")
+
 -- Other lens kinds are enabled by default.
 local settings = {
   lens = {
@@ -121,6 +123,7 @@ return {
         vim.notify(result.stderr, vim.log.levels.ERROR)
       end
     end,
+    ["rust-analyzer.showReferences"] = lsp.show_references,
   },
   on_attach = function(_, bufnr)
     vim.api.nvim_buf_create_user_command(bufnr, "LspCargoReload", function()

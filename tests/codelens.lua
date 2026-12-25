@@ -1,0 +1,65 @@
+local MiniTest = require("mini.test")
+local root = vim.fs.dirname(
+  vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))
+)
+local child = MiniTest.new_child_neovim()
+local eq = MiniTest.expect.equality
+local dir
+
+local T = MiniTest.new_set({
+  hooks = {
+    pre_once = function()
+      dir = vim.fn.tempname()
+      vim.fn.mkdir(dir, "p")
+      vim.fn.writefile({ "a", "b", "c", "d" }, dir .. "/a.rs")
+    end,
+    pre_case = function()
+      child.restart()
+      child.lua("vim.opt.runtimepath:prepend(...)", { root .. "/src" })
+      child.lua("ra = dofile(...)", { root .. "/src/lsp/rust_analyzer.lua" })
+      child.lua("uri = vim.uri_from_fname(...)", { dir .. "/a.rs" })
+    end,
+    post_once = function()
+      child.stop()
+      vim.fn.delete(dir, "rf")
+    end,
+  },
+})
+
+local function show(lines)
+  child.lua(
+    [[
+    local locations = {}
+    for _, l in ipairs(...) do
+      local pos = { line = l - 1, character = 0 }
+      locations[#locations + 1] =
+        { uri = uri, range = { start = pos, ["end"] = pos } }
+    end
+    ra.commands["rust-analyzer.showReferences"](
+      { title = "refs", arguments = { uri, {}, locations } },
+      { client_id = 0 }
+    )
+  ]],
+    { lines }
+  )
+end
+
+T["show_references jumps to a single location"] = function()
+  show({ 3 })
+  eq(child.lua_get("vim.api.nvim_buf_get_name(0)"), dir .. "/a.rs")
+  eq(child.lua_get("vim.api.nvim_win_get_cursor(0)[1]"), 3)
+  eq(child.lua_get("#vim.fn.getqflist()"), 0)
+end
+
+T["show_references lists several locations in quickfix"] = function()
+  show({ 2, 4 })
+  eq(
+    child.lua_get(
+      "vim.tbl_map(function(i) return i.lnum end, vim.fn.getqflist())"
+    ),
+    { 2, 4 }
+  )
+  eq(child.lua_get("vim.fn.getwinvar(0, '&buftype')"), "quickfix")
+end
+
+return T

@@ -23,6 +23,12 @@ end
 return {
   cmd = { "lua-language-server" },
   filetypes = { "lua" },
+  commands = {
+    -- Lazy: this file is also loaded on its own, without lua/ on rtp.
+    ["lua.showReferences"] = function(...)
+      require("lsp").show_references(...)
+    end,
+  },
   root_markers = { ".luarc.json", ".luarc.jsonc", ".git" },
   root_dir = function(bufnr, on_dir)
     local root =

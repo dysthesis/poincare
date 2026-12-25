@@ -1,6 +1,25 @@
 -- This module handles global LSP configurations, i.e. configs that apply to
 -- any and all servers and languages. For language-specific behaviour, see
 -- the server list in `lua/lang/init.lua` and the policies in `after/ftplugin/`.
+local M = {}
+
+-- Command handler for lenses carrying { uri, position, locations }.
+function M.show_references(command, ctx)
+  local locations = command.arguments[3] or {}
+  local client = vim.lsp.get_client_by_id(ctx.client_id)
+  local encoding = client and client.offset_encoding or "utf-16"
+  if #locations == 0 then
+    vim.notify("No references")
+  elseif #locations == 1 then
+    vim.lsp.util.show_document(locations[1], encoding, { focus = true })
+  else
+    vim.fn.setqflist({}, " ", {
+      title = command.title,
+      items = vim.lsp.util.locations_to_items(locations, encoding),
+    })
+    vim.cmd("botright copen")
+  end
+end
 
 vim.api.nvim_create_autocmd("LspAttach", {
   group = vim.api.nvim_create_augroup("lsp_attach", { clear = true }),
@@ -49,3 +68,5 @@ vim.api.nvim_create_autocmd("LspAttach", {
     end
   end,
 })
+
+return M
